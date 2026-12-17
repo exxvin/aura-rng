@@ -1,0 +1,179 @@
+:root {
+  --bg: #0a0c13;
+  --surface: #131724;
+  --surface-2: #181d2d;
+  --border: #272d41;
+  --text: #eef0f7;
+  --muted: #a5acc2;
+  --accent: #7c9cff;
+  --accent-2: #b48cff;
+  --radius: 14px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+* { box-sizing: border-box; }
+
+html { color-scheme: dark; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--text);
+  font: 16px/1.5 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  background:
+    radial-gradient(900px 500px at 15% -10%, rgba(124, 156, 255, 0.14), transparent 60%),
+    radial-gradient(800px 450px at 95% 0%, rgba(180, 140, 255, 0.12), transparent 55%),
+    var(--bg);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+
+main { max-width: 960px; margin: 0 auto; padding: 2.5rem 1rem 4rem; }
+
+/* ---------- Header ---------- */
+h1 {
+  margin: 0;
+  font-size: clamp(2rem, 5vw, 2.75rem);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  background: linear-gradient(100deg, #fff 10%, var(--accent) 55%, var(--accent-2) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+h2 { margin: 0 0 1rem; font-size: 1.25rem; letter-spacing: -0.01em; }
+
+.muted { color: var(--muted); font-size: 0.9rem; font-weight: 400; }
+header .muted { margin: 0.5rem 0 0; }
+
+/* ---------- Panels ---------- */
+.panel {
+  margin-top: 1.25rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--surface-2), var(--surface));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 18px 40px -24px rgba(0, 0, 0, 0.8);
+}
+
+/* ---------- Button ---------- */
+button {
+  min-height: 48px;
+  padding: 0 1.5rem;
+  border: 0;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #0a0d1a;
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  box-shadow: 0 8px 22px -10px var(--accent);
+  transition: transform 160ms var(--ease), box-shadow 160ms var(--ease), filter 160ms var(--ease);
+}
+
+button:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+  box-shadow: 0 14px 28px -10px var(--accent);
+}
+
+button:active:not(:disabled) { transform: translateY(0) scale(0.98); }
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+  filter: saturate(0.6);
+}
+
+:focus-visible { outline: 3px solid #fff; outline-offset: 3px; border-radius: 6px; }
+
+/* ---------- Aura grid ---------- */
+.grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.875rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+}
+
+.card {
+  position: relative;
+  overflow: hidden;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-left: 5px solid var(--aura);
+  border-radius: 10px;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--aura) 14%, transparent), transparent 55%),
+    var(--bg);
+  box-shadow: 0 0 22px -12px var(--aura);
+  transition: transform 200ms var(--ease), box-shadow 200ms var(--ease), border-color 200ms var(--ease);
+}
+
+.card:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--aura) 60%, var(--border));
+  box-shadow: 0 12px 30px -10px var(--aura);
+}
+
+.card h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1.05rem;
+  letter-spacing: -0.005em;
+  color: var(--aura);
+}
+
+.tier {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.card p { margin: 0.4rem 0 0; font-size: 0.9rem; color: var(--muted); }
+.card .tier { margin-top: 0; color: var(--text); }
+
+/* Optional: add data-tier="legendary" etc. on .card for extra flair */
+.card[data-tier="legendary"],
+.card[data-tier="mythic"] {
+  box-shadow: 0 0 34px -8px var(--aura);
+}
+
+.card[data-tier="mythic"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.09) 50%, transparent 65%);
+  transform: translateX(-100%);
+  animation: sheen 4s var(--ease) infinite;
+}
+
+@keyframes sheen {
+  to { transform: translateX(100%); }
+}
+
+/* ---------- Small screens ---------- */
+@media (max-width: 480px) {
+  main { padding-top: 1.5rem; }
+  .panel { padding: 1rem; }
+  button { width: 100%; }
+}
+
+/* ---------- Reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

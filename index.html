@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aura RNG</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Aura RNG</h1>
+      <p class="muted">Milestone 2: core RNG.</p>
+    </header>
+
+    <section aria-labelledby="roll-h" class="panel">
+      <h2 id="roll-h">Roll</h2>
+      <p id="data-error" role="alert" hidden></p>
+      <button id="roll-btn" type="button">Roll</button>
+      <dl class="stats">
+        <div><dt>Total rolls</dt><dd id="roll-count">0</dd></div>
+        <div><dt>Luck (next roll)</dt><dd id="luck">x1</dd></div>
+      </dl>
+      <div id="result" aria-live="polite"></div>
+    </section>
+
+    <section aria-labelledby="index-h" class="panel">
+      <h2 id="index-h">Aura Index <span id="count" class="muted"></span></h2>
+      <ul id="aura-list" class="grid"></ul>
+    </section>
+  </main>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

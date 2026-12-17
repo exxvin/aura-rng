@@ -177,3 +177,12 @@ button:disabled {
     transition: none !important;
   }
 }
+
+/* Milestone 2 additions */
+.stats { display: flex; gap: 2rem; margin: 1rem 0 0; }
+.stats dt { color: var(--muted); font-size: 0.85rem; }
+.stats dd { margin: 0; font-size: 1.25rem; font-weight: 600; }
+.result { margin-top: 1rem; padding: 0.75rem; border: 1px solid var(--border);
+  border-left: 6px solid var(--aura); border-radius: 8px; box-shadow: 0 0 18px -6px var(--aura); }
+.result h3 { margin: 0; color: var(--aura); font-size: 1.5rem; }
+#data-error { color: #ff8a8a; }

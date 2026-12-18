@@ -186,3 +186,13 @@ button:disabled {
   border-left: 6px solid var(--aura); border-radius: 8px; box-shadow: 0 0 18px -6px var(--aura); }
 .result h3 { margin: 0; color: var(--aura); font-size: 1.5rem; }
 #data-error { color: #ff8a8a; }
+
+/*Milestone 3 additions */
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+#inv-list { list-style: none; padding: 0; display: grid; gap: 0.5rem; }
+.slot { border-left: 4px solid var(--aura, #888); padding: 0.5rem 0.75rem; }
+#message { min-height: 1.25em; }
+
+/* Milestone 3: collection index */
+.card.locked { --aura: #4a5068; opacity: 0.6; box-shadow: none; }
+.card.locked:hover { transform: none; box-shadow: none; }

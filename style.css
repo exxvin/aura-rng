@@ -1,3 +1,4 @@
+/* ============ Theme + design tokens ============ */
 :root {
   --bg: #0a0c13;
   --surface: #131724;
@@ -7,17 +8,25 @@
   --muted: #a5acc2;
   --accent: #7c9cff;
   --accent-2: #b48cff;
-  --radius: 14px;
+  --danger: #ff8077;
+  --ok: #6ee7b0;
+
+  --radius: 14px;     /* panels, modals */
+  --radius-md: 10px;  /* cards, slots, buttons */
+  --card-bg: color-mix(in srgb, var(--surface) 55%, var(--bg));
+  --shadow-1: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 8px 20px -16px rgba(0, 0, 0, 0.9);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 * { box-sizing: border-box; }
 
 html { color-scheme: dark; }
+html.modal-open { overflow: hidden; } /* stops the page scrolling behind a modal */
 
 body {
   margin: 0;
   min-height: 100vh;
+  min-height: 100dvh;
   color: var(--text);
   font: 16px/1.5 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   background:
@@ -28,12 +37,9 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-main { max-width: 960px; margin: 0 auto; padding: 2.5rem 1rem 4rem; }
-
-/* ---------- Header ---------- */
 h1 {
   margin: 0;
-  font-size: clamp(2rem, 5vw, 2.75rem);
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
   line-height: 1.1;
   letter-spacing: -0.02em;
   color: var(--text);
@@ -44,47 +50,66 @@ h1 {
 }
 
 h2 { margin: 0 0 1rem; font-size: 1.25rem; letter-spacing: -0.01em; }
-
 .muted { color: var(--muted); font-size: 0.9rem; font-weight: 400; }
-header .muted { margin: 0.5rem 0 0; }
+.brand .muted { margin: 0.4rem 0 0; }
+.subhead { margin: 1rem 0 0.5rem; font-size: 0.95rem; color: var(--muted); }
 
-/* ---------- Panels ---------- */
+/* Hidden on screen, still read by screen readers */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Thin scrollbars for the areas that scroll inside themselves */
+.sidebar, .stage, .status, .modal-body {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+/* ============ Panels ============ */
 .panel {
-  margin-top: 1.25rem;
   padding: 1.25rem;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: linear-gradient(180deg, var(--surface-2), var(--surface));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.04),
-    0 18px 40px -24px rgba(0, 0, 0, 0.8);
+  box-shadow: var(--shadow-1), 0 18px 40px -24px rgba(0, 0, 0, 0.8);
 }
 
-/* ---------- Button ---------- */
-button {
+/* ============ Buttons ============ */
+/* :where() gives these rules zero specificity, so any class rule
+   below (.btn-secondary, .nav-btn ...) can override them without a fight.
+   A plain button is the PRIMARY look: indigo-to-purple gradient. */
+:where(button) {
   min-height: 48px;
   padding: 0 1.5rem;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: linear-gradient(135deg, var(--accent), var(--accent-2));
   color: #0a0d1a;
   font: inherit;
   font-weight: 700;
   letter-spacing: 0.01em;
   cursor: pointer;
-  box-shadow: 0 8px 22px -10px var(--accent);
-  transition: transform 160ms var(--ease), box-shadow 160ms var(--ease), filter 160ms var(--ease);
+  box-shadow: 0 6px 16px -10px var(--accent);
+  transition: transform 160ms var(--ease), box-shadow 160ms var(--ease), filter 160ms var(--ease), background-color 160ms var(--ease);
 }
 
-button:hover:not(:disabled) {
-  transform: translateY(-2px);
+:where(button:hover:not(:disabled)) {
+  transform: translateY(-1px);
   filter: brightness(1.08);
-  box-shadow: 0 14px 28px -10px var(--accent);
+  box-shadow: 0 10px 20px -10px var(--accent);
 }
 
-button:active:not(:disabled) { transform: translateY(0) scale(0.98); }
+:where(button:active:not(:disabled)) { transform: translateY(0) scale(0.98); }
 
-button:disabled {
+:where(button:disabled) {
   opacity: 0.55;
   cursor: not-allowed;
   box-shadow: none;
@@ -93,7 +118,290 @@ button:disabled {
 
 :focus-visible { outline: 3px solid #fff; outline-offset: 3px; border-radius: 6px; }
 
-/* ---------- Aura grid ---------- */
+/* Variants: Secondary = neutral, Danger = outline in red */
+.btn-secondary {
+  background: color-mix(in srgb, var(--text) 7%, var(--surface));
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+.btn-secondary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}
+
+.btn-danger {
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid color-mix(in srgb, var(--danger) 55%, transparent);
+  box-shadow: none;
+}
+.btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+  border-color: var(--danger);
+}
+
+/* Flat buttons: no lift, filter or glow on hover */
+.btn-secondary:hover, .btn-danger:hover, .nav-btn:hover, .icon-btn:hover, .gear-empty:hover {
+  transform: none;
+  filter: none;
+  box-shadow: none;
+}
+
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.6rem; }
+.actions button { min-height: 36px; padding: 0 1rem; font-size: 0.9rem; }
+
+.nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 1rem;
+  text-align: left;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid transparent;
+  box-shadow: none;
+  font-weight: 600;
+}
+.nav-btn:hover { color: var(--text); background: var(--surface-2); }
+.nav-btn.active {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.icon-btn {
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: none;
+  font-size: 1.05rem;
+}
+.icon-btn:hover { background: var(--surface-2); }
+
+/* Count badges inside nav buttons */
+.badge {
+  padding: 0.05rem 0.55rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.badge-ok   { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.badge-warn { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
+
+/* ============ Dashboard layout (mobile first: one column) ============ */
+.app {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "nav" "stage" "status";
+}
+.sidebar { grid-area: nav; }
+.stage   { grid-area: stage; }
+.status  { grid-area: status; }
+
+/* Sidebar: brand + nav sit in a bar on small/medium screens */
+.sidebar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; }
+.nav { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.nav-main { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.nav-foot { margin-left: auto; } /* Settings sits at the end of the bar */
+
+/* Status: a compact summary grid on small/medium screens */
+.status {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.status .gear-panel { grid-column: 1 / -1; }
+#gear-slots, #gear-bag { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+
+/* Wide: three columns */
+@media (min-width: 1000px) {
+  .app {
+    grid-template-columns: 220px minmax(0, 1fr) 340px;
+    grid-template-areas: "nav stage status";
+  }
+  .sidebar { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
+  .nav { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
+  .nav-main { flex-direction: column; flex-wrap: nowrap; }
+  /* margin-top:auto pushes Settings to the bottom of the sidebar */
+  .nav-foot { margin: auto 0 0; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+
+  .status { display: flex; flex-direction: column; }
+  .status > .panel { flex: none; }
+  #gear-slots, #gear-bag { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Wide AND tall enough: the whole dashboard fits one screen.
+   Each column scrolls inside itself instead of the page. */
+@media (min-width: 1000px) and (min-height: 600px) {
+  .app { height: 100vh; height: 100dvh; grid-template-rows: minmax(0, 1fr); }
+  .sidebar, .stage, .status { min-height: 0; overflow-y: auto; }
+}
+
+/* ============ Roll stage (center) ============ */
+.stage { display: flex; flex-direction: column; gap: 1rem; }
+#data-error { margin: 0; color: #ff8a8a; }
+
+/* One unit: result card on top, Roll button directly under it, same width.
+   Auto margins center it in the free space above the history strip. */
+.roll-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 560px;
+  margin: auto;
+}
+
+/* Reserved height: the button never jumps when a result appears */
+#result { display: flex; min-height: 10.5rem; }
+#result > * { flex: 1; min-width: 0; }
+
+.result-empty {
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.roll-btn { min-height: 60px; font-size: 1.25rem; box-shadow: 0 10px 30px -12px var(--accent); }
+.roll-btn:disabled { box-shadow: none; }
+
+.message { min-height: 1.25em; margin: 0; color: #ffb4a8; }
+.stage .message { text-align: center; }
+
+/* The result: strong glow, scaled by --glow (0 common ... 1 very rare) */
+.result {
+  padding: 1rem 1.1rem;
+  border-color: color-mix(in srgb, var(--aura) 55%, var(--border));
+  box-shadow:
+    var(--shadow-1),
+    0 0 calc(12px + 36px * var(--glow, 0.2)) calc(-8px + 6px * var(--glow, 0.2)) var(--aura);
+}
+.result h3 { margin: 0; color: var(--aura); font-size: 1.6rem; line-height: 1.2; }
+.result .muted { margin: 0.35rem 0 0; }
+.result.is-new { animation: result-in 200ms var(--ease); }
+@keyframes result-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* ============ Roll history strip ============ */
+.history {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border);
+}
+.history-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.history-list { display: flex; flex-wrap: wrap; gap: 0.4rem; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.history-empty { color: var(--muted); font-size: 0.85rem; }
+
+.hist-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid color-mix(in srgb, var(--aura) 45%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--aura) 10%, var(--bg));
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.hist-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--aura); }
+.hist-odds { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* ============ Cards: one shared look for slots, cards and results ============ */
+.slot, .card, .result {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--aura, transparent) 12%, transparent), transparent 60%),
+    var(--card-bg);
+  box-shadow: var(--shadow-1);
+}
+/* Rarity accent bar, shared by the result, equipped Aura and inventory slots */
+.aura-accent { border-left: 4px solid var(--aura); }
+
+/* ============ Status (right) ============ */
+.status .panel { padding: 1rem; }
+.status h2 { margin-bottom: 0.6rem; font-size: 1rem; }
+
+.stats { display: flex; gap: 2rem; margin: 0; }
+.stats dt { color: var(--muted); font-size: 0.85rem; }
+.stats dd { margin: 0; font-size: 1.25rem; font-weight: 600; }
+
+/* Equipped Aura: no box, just the rarity accent bar and text */
+.equipped-aura { padding: 0.1rem 0 0.1rem 0.75rem; }
+.equipped-aura h3 { margin: 0 0 0.2rem; color: var(--aura); font-size: 1.1rem; }
+
+/* ============ Slots (inventory, gear, recipes) ============ */
+.stack { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+
+.slot { padding: 0.6rem 0.8rem; }
+.slot h3 { margin: 0 0 0.2rem; font-size: 1rem; color: var(--aura, var(--text)); }
+.slot p { margin: 0.25rem 0 0; }
+
+.slot-label {
+  margin-bottom: 0.15rem;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.3rem; }
+.chip-effect {
+  padding: 0.05rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* Empty gear slot: a dashed button that opens Crafting */
+.gear-empty {
+  display: grid;
+  gap: 0.1rem;
+  width: 100%;
+  min-height: 64px;
+  padding: 0.6rem 0.8rem;
+  text-align: left;
+  background: transparent;
+  color: var(--text);
+  border: 1px dashed color-mix(in srgb, var(--accent) 40%, var(--border));
+  box-shadow: none;
+  font-weight: 500;
+}
+.gear-empty:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); border-color: var(--accent); }
+.gear-empty-title { font-weight: 600; }
+.gear-empty-hint { color: var(--accent); font-size: 0.8rem; }
+
+/* ============ Aura index cards ============ */
 .grid {
   list-style: none;
   margin: 0;
@@ -107,28 +415,19 @@ button:disabled {
   position: relative;
   overflow: hidden;
   padding: 0.9rem 1rem;
-  border: 1px solid var(--border);
-  border-left: 5px solid var(--aura);
-  border-radius: 10px;
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--aura) 14%, transparent), transparent 55%),
-    var(--bg);
-  box-shadow: 0 0 22px -12px var(--aura);
+  border-left: 4px solid var(--aura);
+  box-shadow: var(--shadow-1), 0 0 22px -14px var(--aura);
   transition: transform 200ms var(--ease), box-shadow 200ms var(--ease), border-color 200ms var(--ease);
 }
 
 .card:hover {
   transform: translateY(-3px);
   border-color: color-mix(in srgb, var(--aura) 60%, var(--border));
-  box-shadow: 0 12px 30px -10px var(--aura);
+  box-shadow: var(--shadow-1), 0 12px 30px -12px var(--aura);
 }
 
-.card h3 {
-  margin: 0 0 0.35rem;
-  font-size: 1.05rem;
-  letter-spacing: -0.005em;
-  color: var(--aura);
-}
+.card h3 { margin: 0 0 0.35rem; font-size: 1.05rem; letter-spacing: -0.005em; color: var(--aura); }
+.card p { margin: 0.4rem 0 0; font-size: 0.9rem; color: var(--muted); }
 
 .tier {
   margin: 0;
@@ -140,14 +439,12 @@ button:disabled {
   color: var(--text);
 }
 
-.card p { margin: 0.4rem 0 0; font-size: 0.9rem; color: var(--muted); }
-.card .tier { margin-top: 0; color: var(--text); }
+.card.locked { --aura: #4a5068; opacity: 0.6; box-shadow: var(--shadow-1); }
+.card.locked:hover { transform: none; box-shadow: var(--shadow-1); }
 
 /* Optional: add data-tier="legendary" etc. on .card for extra flair */
 .card[data-tier="legendary"],
-.card[data-tier="mythic"] {
-  box-shadow: 0 0 34px -8px var(--aura);
-}
+.card[data-tier="mythic"] { box-shadow: var(--shadow-1), 0 0 34px -8px var(--aura); }
 
 .card[data-tier="mythic"]::after {
   content: "";
@@ -158,41 +455,85 @@ button:disabled {
   transform: translateX(-100%);
   animation: sheen 4s var(--ease) infinite;
 }
+@keyframes sheen { to { transform: translateX(100%); } }
 
-@keyframes sheen {
-  to { transform: translateX(100%); }
+/* ============ Modals (<dialog>) ============ */
+/* The <dialog> is an invisible frame that hugs its card, so a click whose
+   target is the dialog itself can only be a click on the backdrop. */
+dialog.modal {
+  width: min(920px, 94vw);
+  max-width: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  overflow: visible;
+}
+dialog.modal::backdrop { background: rgba(5, 7, 12, 0.72); backdrop-filter: blur(3px); }
+
+.modal-card {
+  display: flex;
+  flex-direction: column;
+  max-height: min(85vh, 800px);
+  max-height: min(85dvh, 800px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--surface-2), var(--surface));
+  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.9);
+}
+dialog.modal[open] .modal-card { animation: modal-in 180ms var(--ease); }
+@keyframes modal-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+.modal-head h2 { margin: 0; }
+
+.modal-body {
+  min-height: 0;
+  padding: 1.25rem;
+  overflow-y: auto;             /* only the body scrolls; header stays put */
+  overscroll-behavior: contain; /* scroll never leaks to the page behind */
+}
+.modal-body > .muted { margin: 0 0 1rem; }
+
+.modal-card > .message { padding: 0.5rem 1.25rem 0.75rem; }
+
+/* ============ Small screens ============ */
+@media (max-width: 699px) {
+  .stats { gap: 1.5rem; }
+
+  /* Keep the Roll action near the top: button first, then the result */
+  .roll-btn { order: -1; }
+
+  /* Compact top bar so Roll stays within the first screen */
+  .brand .muted { display: none; }
+  .nav-btn { min-height: 38px; padding: 0 0.7rem; font-size: 0.9rem; }
+
+  /* Modals fill the whole screen */
+  dialog.modal { width: 100%; max-width: 100%; height: 100%; max-height: 100%; }
+  .modal-card { height: 100%; max-height: none; border-radius: 0; border: 0; }
 }
 
-/* ---------- Small screens ---------- */
 @media (max-width: 480px) {
-  main { padding-top: 1.5rem; }
+  .app { padding: 0.75rem; }
   .panel { padding: 1rem; }
-  button { width: 100%; }
 }
 
-/* ---------- Reduced motion ---------- */
+/* Touch screens: bigger tap targets */
+@media (pointer: coarse) {
+  .actions button, .nav-btn { min-height: 44px; }
+}
+
+/* ============ Reduced motion ============ */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation: none !important;
     transition: none !important;
   }
 }
-
-/* Milestone 2 additions */
-.stats { display: flex; gap: 2rem; margin: 1rem 0 0; }
-.stats dt { color: var(--muted); font-size: 0.85rem; }
-.stats dd { margin: 0; font-size: 1.25rem; font-weight: 600; }
-.result { margin-top: 1rem; padding: 0.75rem; border: 1px solid var(--border);
-  border-left: 6px solid var(--aura); border-radius: 8px; box-shadow: 0 0 18px -6px var(--aura); }
-.result h3 { margin: 0; color: var(--aura); font-size: 1.5rem; }
-#data-error { color: #ff8a8a; }
-
-/*Milestone 3 additions */
-.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
-#inv-list { list-style: none; padding: 0; display: grid; gap: 0.5rem; }
-.slot { border-left: 4px solid var(--aura, #888); padding: 0.5rem 0.75rem; }
-#message { min-height: 1.25em; }
-
-/* Milestone 3: collection index */
-.card.locked { --aura: #4a5068; opacity: 0.6; box-shadow: none; }
-.card.locked:hover { transform: none; box-shadow: none; }

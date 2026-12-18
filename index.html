@@ -7,52 +7,126 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main>
-    <header>
-      <h1>Aura RNG</h1>
-      <p class="muted">Milestone 4: crafting and equipment.</p>
-    </header>
+  <div class="app">
 
-    <section aria-labelledby="roll-h" class="panel">
-      <h2 id="roll-h">Roll</h2>
+    <!-- Left: navigation -->
+    <aside class="sidebar panel">
+      <div class="brand">
+        <h1>Aura RNG</h1>
+        <p class="muted">Milestone 4.5</p>
+      </div>
+      <nav class="nav" aria-label="Main">
+        <div class="nav-main">
+          <button type="button" class="nav-btn" data-home>Roll</button>
+          <button type="button" class="nav-btn" data-modal="inventory">
+            <span>Inventory</span><span class="badge" id="badge-inventory"></span>
+          </button>
+          <button type="button" class="nav-btn" data-modal="crafting">
+            <span>Crafting</span><span class="badge badge-ok" id="badge-crafting" hidden></span>
+          </button>
+          <button type="button" class="nav-btn" data-modal="index">
+            <span>Aura Index</span><span class="badge" id="badge-index"></span>
+          </button>
+        </div>
+        <div class="nav-foot">
+          <button type="button" class="nav-btn" data-modal="settings">Settings</button>
+        </div>
+      </nav>
+    </aside>
+
+    <!-- Center: roll stage -->
+    <main class="stage panel" id="roll-area" aria-labelledby="roll-h">
+      <h2 id="roll-h" class="sr-only">Roll</h2>
       <p id="data-error" role="alert" hidden></p>
-      <button id="roll-btn" type="button">Roll</button>
-      <dl class="stats">
-        <div><dt>Total rolls</dt><dd id="roll-count">0</dd></div>
-        <div><dt>Luck (next roll)</dt><dd id="luck">x1</dd></div>
-      </dl>
-      <div id="result" aria-live="polite"></div>
-      <p id="message" role="status"></p>
-    </section>
 
-    <section aria-labelledby="equipped-h" class="panel">
-      <h2 id="equipped-h">Equipped Aura</h2>
-      <div id="equipped"></div>
-    </section>
+      <div class="roll-stage">
+        <div id="result" aria-live="polite"></div>
+        <button id="roll-btn" class="roll-btn" type="button">Roll</button>
+        <p class="message" role="status"></p>
+      </div>
 
-    <section aria-labelledby="gear-h" class="panel">
-      <h2 id="gear-h">Gear</h2>
-      <ul id="gear-slots" class="stack"></ul>
-      <h3 class="subhead">Spare gear</h3>
-      <ul id="gear-bag" class="stack"></ul>
-    </section>
+      <section class="history" aria-labelledby="history-h">
+        <h3 id="history-h" class="history-label">Recent rolls</h3>
+        <ol id="roll-history" class="history-list"></ol>
+      </section>
+    </main>
 
-    <section aria-labelledby="inv-h" class="panel">
-      <h2 id="inv-h">Inventory <span id="inv-count" class="muted"></span></h2>
-      <ul id="inv-list"></ul>
-    </section>
+    <!-- Right: player status -->
+    <aside class="status" aria-label="Player status">
+      <section class="panel" aria-labelledby="stats-h">
+        <h2 id="stats-h">Stats</h2>
+        <dl class="stats">
+          <div><dt>Total rolls</dt><dd id="roll-count">0</dd></div>
+          <div><dt>Luck (next roll)</dt><dd id="luck">x1</dd></div>
+        </dl>
+      </section>
 
-    <section aria-labelledby="craft-h" class="panel">
-      <h2 id="craft-h">Crafting</h2>
-      <p class="muted">Uses stored Auras only, oldest first. Equipped Auras are never spent.</p>
-      <ul id="recipe-list" class="stack"></ul>
-    </section>
+      <section class="panel" aria-labelledby="equipped-h">
+        <h2 id="equipped-h">Equipped Aura</h2>
+        <div id="equipped"></div>
+      </section>
 
-    <section aria-labelledby="index-h" class="panel">
-      <h2 id="index-h">Aura Index <span id="count" class="muted"></span></h2>
-      <ul id="aura-list" class="grid"></ul>
-    </section>
-  </main>
+      <section class="panel gear-panel" aria-labelledby="gear-h">
+        <h2 id="gear-h">Gear</h2>
+        <ul id="gear-slots" class="stack"></ul>
+        <h3 class="subhead">Spare gear</h3>
+        <ul id="gear-bag" class="stack"></ul>
+      </section>
+    </aside>
+  </div>
+
+  <!-- Modals -->
+  <dialog id="modal-inventory" class="modal" aria-labelledby="inv-h">
+    <div class="modal-card">
+      <header class="modal-head">
+        <h2 id="inv-h">Inventory <span id="inv-count" class="muted"></span></h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+      </header>
+      <div class="modal-body">
+        <ul id="inv-list" class="stack tiles"></ul>
+      </div>
+      <p class="message" role="status"></p>
+    </div>
+  </dialog>
+
+  <dialog id="modal-crafting" class="modal" aria-labelledby="craft-h">
+    <div class="modal-card">
+      <header class="modal-head">
+        <h2 id="craft-h">Crafting</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+      </header>
+      <div class="modal-body">
+        <p class="muted">Uses stored Auras only, oldest first. Equipped Auras are never spent.</p>
+        <ul id="recipe-list" class="stack tiles"></ul>
+      </div>
+      <p class="message" role="status"></p>
+    </div>
+  </dialog>
+
+  <dialog id="modal-index" class="modal" aria-labelledby="index-h">
+    <div class="modal-card">
+      <header class="modal-head">
+        <h2 id="index-h">Aura Index <span id="count" class="muted"></span></h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+      </header>
+      <div class="modal-body">
+        <ul id="aura-list" class="grid"></ul>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="modal-settings" class="modal" aria-labelledby="settings-h">
+    <div class="modal-card">
+      <header class="modal-head">
+        <h2 id="settings-h">Settings</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+      </header>
+      <div class="modal-body">
+        <p class="muted">Nothing to configure yet. Auto-Roll options arrive in Milestone 5 and saving in Milestone 8.</p>
+      </div>
+    </div>
+  </dialog>
+
   <script type="module" src="src/main.js"></script>
 </body>
 </html>

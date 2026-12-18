@@ -1,6 +1,6 @@
 import { AURAS } from './data/auras.js';
 import { TIERS } from './data/tiers.js';
-import { INVENTORY_CAPACITY } from './data/config.js';
+import { INVENTORY_CAPACITY, AUTO_ROLL } from './data/config.js';
 import { SLOTS, EQUIPMENT } from './data/equipment.js';
 import { RECIPES } from './data/recipes.js';
 import { validateContent } from './logic/validate.js';
@@ -14,7 +14,9 @@ import {
 import { createGear, equipGear, unequipGear, getGearEffects, hasGear } from './logic/equipment.js';
 import { craft, getIngredientStatus, validateCraftingData } from './logic/crafting.js';
 import { applyGearEffects } from './logic/playerStats.js';
+import { normalizeSettings, canRollNow, decideAutoAction, getRollInterval } from './logic/autoRoll.js';
 import { initModals, openModal } from './ui/modals.js';
+
 
 // UI tuning (presentation only, no game rules).
 const HISTORY_SIZE = 6;  // how many recent rolls the strip shows
@@ -23,6 +25,7 @@ const GLOW_MAX_LOG = 6;  // an Aura at 1 in 1,000,000 or rarer gets the full glo
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 const tierById = new Map(TIERS.map((t) => [t.id, t]));
+const sortedTiers = [...TIERS].sort((a, b) => a.order - b.order);
 
 // One place that decides how an Aura is identified in the inventory.
 const auraKey = (a) => a.id ?? a.name;
@@ -34,7 +37,7 @@ const slotOf = (id) => gearById.get(id).slot;
 const effectsOf = (id) => gearById.get(id).effects;
 const tierOf = (key) => auraByKey.get(key).tier;
 
-const EFFECT_LABELS = { luck: 'Luck', bonusBoost: 'Bonus' };
+const EFFECT_LABELS = { luck: 'Luck', bonusBoost: 'Bonus', rollSpeed: 'Speed' };
 
 const REASONS = {
   full: 'Inventory is full. Trash something first.',
@@ -53,7 +56,14 @@ let inv = createInventory(INVENTORY_CAPACITY);
 let gear = createGear(SLOTS.map((s) => s.id));
 let lastRoll = null;
 let shownRoll = 0;     // roll number whose card was last drawn, so only a NEW roll animates
+let shownAutoRoll = 0; // same idea, for the read-only card shown during Auto-Roll
 let rollHistory = [];  // UI-only: newest first, never saved, not part of inv or player
+
+// Auto-Roll state. `on` is the only user-facing state; stopping for a reason
+// (valuable Aura, full bag, error) is just "turn OFF + remember the message".
+// Plain data, so M8 can save it later. Settings are filled in after the data check.
+const autoRoll = { on: false, timer: null, message: '', lastAction: '' };
+let settings = null;
 
 // Builds an element; textContent (not innerHTML) so data can never inject markup.
 function el(tag, props = {}) {
@@ -108,6 +118,7 @@ function apply(result) {
   if (result.inventory) inv = result.inventory;
   if (result.gear) gear = result.gear;
   showMessage('');
+  autoRoll.message = ''; // any successful action means you dealt with the stop reason
   renderAll();
 }
 
@@ -155,6 +166,10 @@ function renderIndex() {
 function renderStats() {
   $('roll-count').textContent = fmt(player.rollCount);
   $('luck').textContent = `x${fmt(getTotalLuck(player, player.rollCount + 1))}`;
+  // Effective speed = base interval / real interval, so the minimum-interval cap is respected.
+  const interval = getRollInterval(player);
+  $('speed').textContent = `x${fmt(AUTO_ROLL.baseIntervalMs / interval)}`;
+  $('speed').title = `Auto-Roll interval: ${fmt(interval / 1000)}s`;
 }
 
 function renderBadges() {
@@ -172,18 +187,28 @@ function renderBadges() {
 
 function renderPending() {
   const box = $('result');
-  if (inv.pending === null) {
+  // While Auto-Roll runs, each roll is handled instantly, so nothing is pending.
+  // Show the last roll read-only instead of an empty card.
+  const autoShown = inv.pending === null && autoRoll.on && lastRoll !== null;
+  if (inv.pending === null && !autoShown) {
     box.replaceChildren(el('div', { className: 'result-empty', textContent: 'Roll to get an Aura.' }));
     return;
   }
-  const aura = auraByKey.get(inv.pending);
+  const aura = autoShown ? lastRoll.aura : auraByKey.get(inv.pending);
   const luckText = lastRoll
     ? `Rolled with Luck x${fmt(lastRoll.luck)}${lastRoll.bonus ? ` (${lastRoll.bonus.name})` : ''}`
     : '';
 
   // Fade in only for a brand-new roll, not when a modal action redraws the page.
-  const isNew = lastRoll !== null && lastRoll.rollNumber !== shownRoll;
-  if (lastRoll) shownRoll = lastRoll.rollNumber;
+  // The two card kinds track their own "last drawn" roll so neither hides the other's fade.
+  let isNew;
+  if (autoShown) {
+    isNew = lastRoll.rollNumber !== shownAutoRoll;
+    shownAutoRoll = lastRoll.rollNumber;
+  } else {
+    isNew = lastRoll !== null && lastRoll.rollNumber !== shownRoll;
+    if (lastRoll) shownRoll = lastRoll.rollNumber;
+  }
 
   const card = el('div', { className: `result aura-accent${isNew ? ' is-new' : ''}` });
   setAuraStyle(card, aura);
@@ -191,11 +216,13 @@ function renderPending() {
     el('h3', { textContent: aura.name }),
     el('div', { className: 'tier', textContent: tierLine(aura) }),
     el('p', { className: 'muted', textContent: luckText }),
-    actions(
-      button('Equip', () => apply(equipPending(inv))),                          // primary
-      button('Store', () => apply(storePending(inv)), 'btn-secondary'),         // neutral
-      button('Trash', () => apply(trashPending(inv)), 'btn-danger'),            // destructive
-    ),
+    autoShown
+      ? el('p', { className: 'muted', textContent: autoRoll.lastAction })
+      : actions(
+          button('Equip', () => apply(equipPending(inv))),                          // primary
+          button('Store', () => apply(storePending(inv)), 'btn-secondary'),         // neutral
+          button('Trash', () => apply(trashPending(inv)), 'btn-danger'),            // destructive
+        ),
   );
   box.replaceChildren(card);
 }
@@ -346,10 +373,46 @@ function renderCrafting() {
   );
 }
 
+// The toggle button, its status line, and the manual Roll button.
+// Manual Roll is off while Auto-Roll runs, and while an Aura is waiting.
+function renderAutoRoll() {
+  const btn = $('auto-btn');
+  btn.textContent = autoRoll.on ? 'AUTO-ROLL: ON' : 'AUTO-ROLL: OFF';
+  btn.classList.toggle('auto-on', autoRoll.on);
+  btn.setAttribute('aria-pressed', String(autoRoll.on));
+  $('auto-status').textContent = autoRoll.message;
+  $('roll-btn').disabled = autoRoll.on || inv.pending !== null;
+}
+
+// Settings controls. NOT called from renderAll: Auto-Roll redraws every tick,
+// and rebuilding a <select> while it is open would close the dropdown.
+// Only startup and a settings change redraw it.
+function fillSelect(select, tiers, value) {
+  select.replaceChildren(...tiers.map((t) => el('option', { value: t.id, textContent: t.name })));
+  select.value = value;
+}
+
+function renderSettings() {
+  const pauseOrder = tierById.get(settings.pauseAtTier).order;
+  const below = sortedTiers.filter((t) => t.order < pauseOrder); // only tiers that are safe to trash
+  $('set-autostore').checked = settings.autoStore;
+  fillSelect($('set-pause'), sortedTiers, settings.pauseAtTier);
+  $('set-autotrash').checked = settings.autoTrash;
+  $('set-autotrash').disabled = below.length === 0;
+  fillSelect($('set-trash'), below, settings.trashUpToTier);
+  $('set-trash').disabled = !settings.autoTrash || below.length === 0;
+}
+
+// Every change goes through normalizeSettings, so settings are always safe.
+function changeSetting(patch) {
+  settings = normalizeSettings({ ...settings, ...patch }, TIERS);
+  renderSettings();
+}
+
 // Every panel and modal is redrawn, even closed ones, so opening a modal
 // always shows current data with no extra "refresh on open" code.
 function renderAll() {
-  // Gear changes Luck, so re-sync the player before drawing anything.
+  // Gear changes Luck and Roll Speed, so re-sync the player before drawing anything.
   applyGearEffects(player, getGearEffects(gear, effectsOf));
   renderStats();
   renderPending();
@@ -360,8 +423,66 @@ function renderAll() {
   renderCrafting();
   renderIndex();
   renderBadges();
-  // You must decide on a rolled Aura before rolling again.
-  $('roll-btn').disabled = inv.pending !== null;
+  renderAutoRoll();
+}
+
+// ---------- Auto-Roll loop ----------
+// Every way of turning OFF goes through here, so the timer, button, message and
+// manual Roll button can never disagree. It only stops the timer: it never
+// touches inv, so a pending Aura is always left exactly as it is.
+function stopAutoRoll(reason = '') {
+  clearTimeout(autoRoll.timer);
+  autoRoll.timer = null;
+  autoRoll.on = false;
+  autoRoll.message = reason ? `Auto-Roll stopped: ${reason}` : '';
+  renderAutoRoll();
+}
+
+// One roll, shared by the manual button and Auto-Roll.
+function rollOnce() {
+  lastRoll = performRoll(player, AURAS);
+  recordRoll(lastRoll);
+  apply(receiveAura(inv, auraKey(lastRoll.aura)));
+}
+
+// A chain of setTimeout, not setInterval: the next tick is scheduled only after
+// this one finishes, so ticks can never overlap. The interval is recomputed
+// every tick, so swapping Right Hand gear takes effect on the next roll.
+function autoTick() {
+  autoRoll.timer = null;
+  if (!autoRoll.on) return; // switched OFF while this tick was waiting
+  try {
+    const gate = canRollNow(inv, settings);
+    if (!gate.ok) return stopAutoRoll(gate.reason);
+
+    rollOnce();
+    if (inv.pending === null) return stopAutoRoll('Roll failed'); // receiveAura refused
+
+    const decision = decideAutoAction(tierOf(inv.pending), inv, settings, TIERS);
+    if (decision.action === 'pause') return stopAutoRoll(decision.reason); // Aura stays pending
+
+    const result = decision.action === 'trash' ? trashPending(inv) : storePending(inv);
+    if (!result.ok) return stopAutoRoll(REASONS[result.reason] ?? 'Action failed');
+    autoRoll.lastAction = decision.action === 'trash' ? 'Auto-trashed' : 'Auto-stored';
+    apply(result); // renders the card, so lastAction must be set first
+    apply(result);
+
+    autoRoll.timer = setTimeout(autoTick, getRollInterval(player));
+  } catch (err) {
+    console.error('Auto-Roll error:', err);
+    stopAutoRoll('Unexpected error');
+  }
+}
+
+function toggleAutoRoll() {
+  if (autoRoll.on) return stopAutoRoll(); // manual OFF: no message, pending Aura untouched
+  if (autoRoll.timer !== null) return;    // guard: never start a second chain
+  const gate = canRollNow(inv, settings);
+  if (!gate.ok) return stopAutoRoll(gate.reason); // stays OFF, says why
+  autoRoll.on = true;
+  autoRoll.message = '';
+  renderAutoRoll();
+  autoRoll.timer = setTimeout(autoTick, 0); // first roll right away
 }
 
 // Navigation works even if the content data is broken.
@@ -377,12 +498,20 @@ if (errors.length) {
   $('data-error').hidden = false;
   $('data-error').textContent = 'Content data has errors (see console): ' + errors[0];
   $('roll-btn').disabled = true;
+  $('auto-btn').disabled = true;
 } else {
+  settings = normalizeSettings({}, TIERS);
+  renderSettings();
   renderAll();
+
   $('roll-btn').addEventListener('click', () => {
-    if (inv.pending !== null) return;
-    lastRoll = performRoll(player, AURAS);
-    recordRoll(lastRoll);
-    apply(receiveAura(inv, auraKey(lastRoll.aura)));
+    if (inv.pending !== null || autoRoll.on) return;
+    rollOnce();
   });
+  $('auto-btn').addEventListener('click', toggleAutoRoll);
+
+  $('set-autostore').addEventListener('change', (e) => changeSetting({ autoStore: e.target.checked }));
+  $('set-pause').addEventListener('change', (e) => changeSetting({ pauseAtTier: e.target.value }));
+  $('set-autotrash').addEventListener('change', (e) => changeSetting({ autoTrash: e.target.checked }));
+  $('set-trash').addEventListener('change', (e) => changeSetting({ trashUpToTier: e.target.value }));
 }

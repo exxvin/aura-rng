@@ -10,7 +10,7 @@
   <main>
     <header>
       <h1>Aura RNG</h1>
-      <p class="muted">Milestone 3: inventory.</p>
+      <p class="muted">Milestone 4: crafting and equipment.</p>
     </header>
 
     <section aria-labelledby="roll-h" class="panel">
@@ -26,13 +26,26 @@
     </section>
 
     <section aria-labelledby="equipped-h" class="panel">
-      <h2 id="equipped-h">Equipped</h2>
+      <h2 id="equipped-h">Equipped Aura</h2>
       <div id="equipped"></div>
+    </section>
+
+    <section aria-labelledby="gear-h" class="panel">
+      <h2 id="gear-h">Gear</h2>
+      <ul id="gear-slots" class="stack"></ul>
+      <h3 class="subhead">Spare gear</h3>
+      <ul id="gear-bag" class="stack"></ul>
     </section>
 
     <section aria-labelledby="inv-h" class="panel">
       <h2 id="inv-h">Inventory <span id="inv-count" class="muted"></span></h2>
       <ul id="inv-list"></ul>
+    </section>
+
+    <section aria-labelledby="craft-h" class="panel">
+      <h2 id="craft-h">Crafting</h2>
+      <p class="muted">Uses stored Auras only, oldest first. Equipped Auras are never spent.</p>
+      <ul id="recipe-list" class="stack"></ul>
     </section>
 
     <section aria-labelledby="index-h" class="panel">

@@ -16,11 +16,12 @@ export function getBonusRoll(rollNumber, bonuses = BONUS_ROLLS) {
 }
 
 // Total Luck for ONE roll. Reads the player, never changes it, so the bonus can't stick.
-// Future systems (gloves, potions, biomes) just add an entry to player.luckMultipliers.
+// Future systems (potions, biomes) just add an entry to player.luckMultipliers.
+// player.bonusBoost (from gear) strengthens the bonus multiplier only.
 export function getTotalLuck(player, rollNumber, bonuses = BONUS_ROLLS) {
   let luck = player.baseLuck;
   for (const multiplier of Object.values(player.luckMultipliers)) luck *= multiplier;
   const bonus = getBonusRoll(rollNumber, bonuses);
-  if (bonus) luck *= bonus.multiplier;
+  if (bonus) luck *= bonus.multiplier * (player.bonusBoost ?? 1);
   return luck;
 }

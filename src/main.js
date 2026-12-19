@@ -3,8 +3,9 @@ import { TIERS } from './data/tiers.js';
 import { INVENTORY_CAPACITY, AUTO_ROLL } from './data/config.js';
 import { SLOTS, EQUIPMENT } from './data/equipment.js';
 import { RECIPES } from './data/recipes.js';
+import { POTIONS, POTION_RECIPES } from './data/potions.js';
 import { validateContent } from './logic/validate.js';
-import { createPlayer, performRoll } from './logic/roll.js';
+import { createPlayer, performBuffedRoll } from './logic/roll.js';
 import { getTotalLuck } from './logic/luck.js';
 import { getCollection } from './logic/collection.js';
 import {
@@ -12,8 +13,9 @@ import {
   equipPending, equipFromInventory, trashFromInventory,
 } from './logic/inventory.js';
 import { createGear, equipGear, unequipGear, getGearEffects, hasGear } from './logic/equipment.js';
-import { craft, getIngredientStatus, validateCraftingData } from './logic/crafting.js';
+import { craft, craftPotion, getIngredientStatus, validateCraftingData } from './logic/crafting.js';
 import { applyGearEffects } from './logic/playerStats.js';
+import { drinkPotion, applyBuffsToPlayer, pruneExpired } from './logic/buffs.js';
 import { normalizeSettings, canRollNow, decideAutoAction, getRollInterval } from './logic/autoRoll.js';
 import { initModals, openModal } from './ui/modals.js';
 
@@ -37,6 +39,10 @@ const slotOf = (id) => gearById.get(id).slot;
 const effectsOf = (id) => gearById.get(id).effects;
 const tierOf = (key) => auraByKey.get(key).tier;
 
+// Potion lookup, same idea.
+const potionById = new Map(POTIONS.map((p) => [p.id, p]));
+const potionOf = (id) => potionById.get(id);
+
 const EFFECT_LABELS = { luck: 'Luck', bonusBoost: 'Bonus', rollSpeed: 'Speed' };
 
 const REASONS = {
@@ -49,11 +55,15 @@ const REASONS = {
   'not-owned': 'You do not own that item.',
   'bad-slot': 'That item has no valid slot.',
   'empty-slot': 'That slot is already empty.',
+  'no-potion': 'You have none of that potion.',
+  'already-active': 'That potion is already active.',
 };
 
 const player = createPlayer();
 let inv = createInventory(INVENTORY_CAPACITY);
 let gear = createGear(SLOTS.map((s) => s.id));
+let potionStock = {};  // { potionId: count } crafted potions not yet drunk
+let buffs = [];        // active potion effects: { id, expiresAt } or { id, rollsLeft }
 let lastRoll = null;
 let shownRoll = 0;     // roll number whose card was last drawn, so only a NEW roll animates
 let shownAutoRoll = 0; // same idea, for the read-only card shown during Auto-Roll
@@ -72,6 +82,11 @@ function el(tag, props = {}) {
 
 const tierLine = (a) => `${tierById.get(a.tier).name} · 1 in ${fmt(a.baseRarity)}`;
 const slotName = (slotId) => SLOTS.find((s) => s.id === slotId)?.name ?? slotId;
+const needsText = (status) => status.map((s) => `${tierById.get(s.tier).name} ${s.have}/${s.need}`).join(' · ');
+
+// The player as seen by a roll RIGHT NOW: gear + active potions. A copy, never saved.
+// Used by the stats and the Auto-Roll interval, so the screen matches what rolls will use.
+const effectivePlayer = (now = Date.now()) => applyBuffsToPlayer(player, buffs, now, potionOf);
 
 // Gives an element its Aura color and a 0-1 glow strength (rarer = stronger).
 // CSS does the rest through var(--aura) and var(--glow).
@@ -108,7 +123,7 @@ function showMessage(text) {
   for (const node of document.querySelectorAll('.message')) node.textContent = text;
 }
 
-// Runs any logic action. Results may carry `inventory`, `gear`, or both.
+// Runs any logic action. Results may carry `inventory`, `gear`, `stock`, `buffs`.
 // On failure nothing changes; show why.
 function apply(result) {
   if (!result.ok) {
@@ -117,6 +132,8 @@ function apply(result) {
   }
   if (result.inventory) inv = result.inventory;
   if (result.gear) gear = result.gear;
+  if (result.stock) potionStock = result.stock;
+  if (result.buffs) buffs = result.buffs;
   showMessage('');
   autoRoll.message = ''; // any successful action means you dealt with the stop reason
   renderAll();
@@ -164,10 +181,12 @@ function renderIndex() {
 }
 
 function renderStats() {
+  const now = Date.now();
+  const eff = effectivePlayer(now); // gear + potions
   $('roll-count').textContent = fmt(player.rollCount);
-  $('luck').textContent = `x${fmt(getTotalLuck(player, player.rollCount + 1))}`;
+  $('luck').textContent = `x${fmt(getTotalLuck(eff, player.rollCount + 1))}`;
   // Effective speed = base interval / real interval, so the minimum-interval cap is respected.
-  const interval = getRollInterval(player);
+  const interval = getRollInterval(eff);
   $('speed').textContent = `x${fmt(AUTO_ROLL.baseIntervalMs / interval)}`;
   $('speed').title = `Auto-Roll interval: ${fmt(interval / 1000)}s`;
 }
@@ -349,9 +368,6 @@ function renderCrafting() {
     ...RECIPES.map((recipe) => {
       const item = gearById.get(recipe.result);
       const { status, owned, canCraft } = craftStatus(recipe);
-      const needs = status
-        .map((s) => `${tierById.get(s.tier).name} ${s.have}/${s.need}`)
-        .join(' · ');
 
       const craftBtn = button(
         owned ? 'Owned' : 'Craft',
@@ -365,12 +381,110 @@ function renderCrafting() {
         el('div', { className: 'slot-label', textContent: slotName(item.slot) }),
         el('h3', { textContent: item.name }),
         effectChips(item.effects),
-        el('p', { className: 'muted', textContent: `Needs: ${needs}` }),
+        el('p', { className: 'muted', textContent: `Needs: ${needsText(status)}` }),
         actions(craftBtn),
       );
       return li;
     }),
   );
+}
+
+// Potion recipes: unlike gear, you can craft the same potion again and again.
+function renderPotionCrafting() {
+  $('potion-recipe-list').replaceChildren(
+    ...POTION_RECIPES.map((recipe) => {
+      const potion = potionById.get(recipe.result);
+      const status = getIngredientStatus(inv, recipe, tierOf);
+      const craftBtn = button('Craft', () => apply(craftPotion(inv, potionStock, recipe, tierOf)));
+      craftBtn.disabled = !status.every((s) => s.have >= s.need);
+
+      const li = el('li', { className: 'slot' });
+      li.append(
+        el('h3', { textContent: potion.name }),
+        effectChips({ [potion.effect]: potion.multiplier }),
+        el('p', { className: 'muted', textContent: potion.description }),
+        el('p', { className: 'muted', textContent: `Needs: ${needsText(status)}` }),
+        actions(craftBtn),
+      );
+      return li;
+    }),
+  );
+}
+
+// Potions modal: what you own, with a Drink button each.
+function renderPotions() {
+  const owned = POTIONS.filter((p) => (potionStock[p.id] ?? 0) > 0);
+  const total = owned.reduce((sum, p) => sum + potionStock[p.id], 0);
+  $('badge-potions').hidden = total === 0;
+  $('badge-potions').textContent = String(total);
+
+  const list = $('potion-stock');
+  if (owned.length === 0) {
+    list.replaceChildren(el('li', { className: 'muted', textContent: 'No potions. Craft some in Crafting.' }));
+    return;
+  }
+  list.replaceChildren(
+    ...owned.map((p) => {
+      const li = el('li', { className: 'slot' });
+      li.append(
+        el('h3', { textContent: `${p.name} ×${fmt(potionStock[p.id])}` }),
+        effectChips({ [p.effect]: p.multiplier }),
+        el('p', { className: 'muted', textContent: p.description }),
+        actions(button('Drink', () => apply(drinkPotion(potionStock, buffs, p, Date.now())))),
+      );
+      return li;
+    }),
+  );
+}
+
+// "4:32 left" for timed potions, "Next roll" for single-use ones.
+function buffTimeText(b, now) {
+  if (b.rollsLeft !== undefined) return b.rollsLeft === 1 ? 'Next roll' : `Next ${b.rollsLeft} rolls`;
+  const s = Math.max(0, Math.ceil((b.expiresAt - now) / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} left`;
+}
+
+// Active potions panel. Redrawn on actions; the 1-second ticker only edits the time text.
+function renderBuffs() {
+  const now = Date.now();
+  const live = pruneExpired(buffs, now).filter((b) => potionById.has(b.id));
+  const list = $('buff-list');
+  if (live.length === 0) {
+    list.replaceChildren(el('li', { className: 'muted', textContent: 'No active potions.' }));
+    return;
+  }
+  list.replaceChildren(
+    ...live.map((b) => {
+      const potion = potionById.get(b.id);
+      const time = el('p', { className: 'muted buff-time', textContent: buffTimeText(b, now) });
+      time.dataset.id = b.id;
+      const li = el('li', { className: 'slot' });
+      li.append(
+        el('h3', { textContent: potion.name }),
+        effectChips({ [potion.effect]: potion.multiplier }),
+        time,
+      );
+      return li;
+    }),
+  );
+}
+
+// Runs once per second, completely separate from the Auto-Roll timer.
+// Normally it only edits the countdown text. If a buff just expired it drops it
+// and redraws only the buff list and stats (never the whole page).
+function tickBuffs() {
+  const now = Date.now();
+  const live = pruneExpired(buffs, now);
+  if (live.length !== buffs.length) {
+    buffs = live;
+    renderBuffs();
+    renderStats();
+    return;
+  }
+  for (const node of document.querySelectorAll('.buff-time')) {
+    const b = buffs.find((x) => x.id === node.dataset.id);
+    if (b) node.textContent = buffTimeText(b, now);
+  }
 }
 
 // The toggle button, its status line, and the manual Roll button.
@@ -421,6 +535,9 @@ function renderAll() {
   renderGear();
   renderInventory();
   renderCrafting();
+  renderPotionCrafting();
+  renderPotions();
+  renderBuffs();
   renderIndex();
   renderBadges();
   renderAutoRoll();
@@ -440,14 +557,19 @@ function stopAutoRoll(reason = '') {
 
 // One roll, shared by the manual button and Auto-Roll.
 function rollOnce() {
-  lastRoll = performRoll(player, AURAS);
-  recordRoll(lastRoll);
-  apply(receiveAura(inv, auraKey(lastRoll.aura)));
+  const now = Date.now(); // captured ONCE: the roll and its charge use the same moment
+  const roll = performBuffedRoll(player, buffs, AURAS, now, potionOf);
+  lastRoll = roll;
+  recordRoll(roll);
+  const received = receiveAura(inv, auraKey(roll.aura));
+  // Single-use charges are spent only when the roll really succeeded.
+  if (received.ok) buffs = roll.buffsAfter;
+  apply(received);
 }
 
 // A chain of setTimeout, not setInterval: the next tick is scheduled only after
 // this one finishes, so ticks can never overlap. The interval is recomputed
-// every tick, so swapping Right Hand gear takes effect on the next roll.
+// every tick, so swapping Right Hand gear or a potion expiring takes effect on the next roll.
 function autoTick() {
   autoRoll.timer = null;
   if (!autoRoll.on) return; // switched OFF while this tick was waiting
@@ -465,9 +587,8 @@ function autoTick() {
     if (!result.ok) return stopAutoRoll(REASONS[result.reason] ?? 'Action failed');
     autoRoll.lastAction = decision.action === 'trash' ? 'Auto-trashed' : 'Auto-stored';
     apply(result); // renders the card, so lastAction must be set first
-    apply(result);
 
-    autoRoll.timer = setTimeout(autoTick, getRollInterval(player));
+    autoRoll.timer = setTimeout(autoTick, getRollInterval(effectivePlayer()));
   } catch (err) {
     console.error('Auto-Roll error:', err);
     stopAutoRoll('Unexpected error');
@@ -514,4 +635,6 @@ if (errors.length) {
   $('set-pause').addEventListener('change', (e) => changeSetting({ pauseAtTier: e.target.value }));
   $('set-autotrash').addEventListener('change', (e) => changeSetting({ autoTrash: e.target.checked }));
   $('set-trash').addEventListener('change', (e) => changeSetting({ trashUpToTier: e.target.value }));
+
+  setInterval(tickBuffs, 1000); // countdowns + expiry; independent of the Auto-Roll chain
 }

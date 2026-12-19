@@ -13,7 +13,7 @@
     <aside class="sidebar panel">
       <div class="brand">
         <h1>Aura RNG</h1>
-        <p class="muted">Milestone 5</p>
+        <p class="muted">Milestone 6</p>
       </div>
       <nav class="nav" aria-label="Main">
         <div class="nav-main">
@@ -23,6 +23,9 @@
           </button>
           <button type="button" class="nav-btn" data-modal="crafting">
             <span>Crafting</span><span class="badge badge-ok" id="badge-crafting" hidden></span>
+          </button>
+          <button type="button" class="nav-btn" data-modal="potions">
+            <span>Potions</span><span class="badge" id="badge-potions" hidden></span>
           </button>
           <button type="button" class="nav-btn" data-modal="index">
             <span>Aura Index</span><span class="badge" id="badge-index"></span>
@@ -64,6 +67,11 @@
         </dl>
       </section>
 
+      <section class="panel" aria-labelledby="buffs-h">
+        <h2 id="buffs-h">Active potions</h2>
+        <ul id="buff-list" class="stack"></ul>
+      </section>
+
       <section class="panel" aria-labelledby="equipped-h">
         <h2 id="equipped-h">Equipped Aura</h2>
         <div id="equipped"></div>
@@ -100,7 +108,24 @@
       </header>
       <div class="modal-body">
         <p class="muted">Uses stored Auras only, oldest first. Equipped Auras are never spent.</p>
+        <h3 class="subhead">Gear</h3>
         <ul id="recipe-list" class="stack tiles"></ul>
+        <h3 class="subhead">Potions</h3>
+        <ul id="potion-recipe-list" class="stack tiles"></ul>
+      </div>
+      <p class="message" role="status"></p>
+    </div>
+  </dialog>
+
+  <dialog id="modal-potions" class="modal" aria-labelledby="potions-h">
+    <div class="modal-card">
+      <header class="modal-head">
+        <h2 id="potions-h">Potions</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+      </header>
+      <div class="modal-body">
+        <p class="muted">Timed potions refresh if you drink them again. A single-use potion can't be drunk while one is active. Potions reset on refresh until Milestone 8.</p>
+        <ul id="potion-stock" class="stack tiles"></ul>
       </div>
       <p class="message" role="status"></p>
     </div>

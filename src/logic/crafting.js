@@ -76,3 +76,16 @@ export function validateCraftingData({ recipes, equipment, slots, tiers }) {
   }
   return errors;
 }
+
+// Potions have no "owned" limit: crafting adds one to the stock.
+// Same rules as gear: only STORED Auras are spent, oldest first, and nothing changes on failure.
+export function craftPotion(inv, stock, recipe, tierOf) {
+  const fail = (reason) => ({ ok: false, reason, inventory: inv, stock });
+  const items = consume(inv.items, recipe.ingredients, tierOf);
+  if (items === null) return fail('missing-materials');
+  return {
+    ok: true,
+    inventory: { ...inv, items },
+    stock: { ...stock, [recipe.result]: (stock[recipe.result] ?? 0) + 1 },
+  };
+}

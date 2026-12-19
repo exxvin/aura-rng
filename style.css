@@ -571,3 +571,6 @@ dialog.modal[open] .modal-card { animation: modal-in 180ms var(--ease); }
   font: inherit;
 }
 .setting:has(:disabled) { opacity: 0.55; }
+
+/* Milestone 6a: potions */
+.buff-time { font-variant-numeric: tabular-nums; }

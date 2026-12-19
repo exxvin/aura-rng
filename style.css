@@ -586,3 +586,57 @@ dialog.modal[open] .modal-card { animation: modal-in 180ms var(--ease); }
 .biome-banner .biome-time { margin: 0 0 0 auto; font-variant-numeric: tabular-nums; }
 .biome-tag { margin: 0.25rem 0 0; }
 .card.special .tier { color: var(--muted); font-style: italic; }
+/* ============ Milestone 7a: reveal effects ============
+   Only opacity and transform are animated (cheap). JS adds and removes the classes,
+   and adds none at all when effects are off or reduced motion is requested.
+   The global reduced-motion rule above also kills these animations as a second guard. */
+#reveal-fx { display: none; position: fixed; inset: 0; z-index: 50; pointer-events: none; overflow: hidden; }
+#reveal-fx.fx-on { display: block; }
+.fx-dim, .fx-burst, .fx-flash { position: absolute; inset: 0; opacity: 0; }
+
+.fx-on .fx-dim { background: rgba(4, 5, 10, 0.55); animation: fx-dim var(--fx-ms, 1400ms) ease-out forwards; }
+.fx-on .fx-burst {
+  background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--aura) 55%, transparent) 0%, transparent 60%);
+  animation: fx-burst var(--fx-ms, 1400ms) var(--ease) forwards;
+}
+.fx-on .fx-flash { background: #fff; animation: fx-flash 260ms ease-out forwards; } /* one soft flash, max 35% */
+@keyframes fx-dim { 0% { opacity: 0; } 15% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes fx-burst { 0% { opacity: 0; transform: scale(0.4); } 25% { opacity: 1; } 100% { opacity: 0; transform: scale(1.6); } }
+@keyframes fx-flash { 0% { opacity: 0; } 20% { opacity: 0.35; } 100% { opacity: 0; } }
+
+/* Card reveals (later in the file than .is-new, so these win) */
+.result.fx-pop { animation: fx-pop var(--fx-ms, 150ms) var(--ease); }
+.result.fx-pop-glow { animation: fx-pop var(--fx-ms, 300ms) var(--ease); position: relative; }
+.result.fx-short { animation: fx-short 500ms var(--ease); }
+.result.fx-cinematic { animation: fx-cine 900ms var(--ease); }
+@keyframes fx-pop { 0% { opacity: 0.7; transform: scale(var(--fx-from, 0.97)); } 70% { opacity: 1; transform: scale(1.015); } 100% { transform: scale(1); } }
+@keyframes fx-short { 0% { opacity: 0; transform: scale(0.94); } 55% { opacity: 1; transform: scale(1.03); } 100% { transform: scale(1); } }
+@keyframes fx-cine { 0% { opacity: 0; transform: scale(0.85); } 35% { opacity: 1; transform: scale(1.08); } 60% { transform: scale(1); } 100% { transform: scale(1); } }
+
+/* Glow pulse on a pseudo-element: animating its opacity is cheaper than animating box-shadow */
+.result.fx-short, .result.fx-cinematic { position: relative; }
+.result.fx-short::after, .result.fx-cinematic::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 44px 8px var(--aura);
+  opacity: 0;
+  animation: fx-pulse 600ms ease-out;
+}
+.result.fx-cinematic::after { animation-duration: 1100ms; }
+@keyframes fx-pulse { 0% { opacity: 0; } 30% { opacity: 0.9; } 100% { opacity: 0; } }
+
+/* Uncommon manual pop: same pop plus a soft, short glow (much weaker than the rare pulse) */
+.result.fx-pop-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 28px 4px var(--aura);
+  opacity: 0;
+  animation: fx-pulse-soft var(--fx-ms, 300ms) ease-out;
+}
+@keyframes fx-pulse-soft { 0% { opacity: 0; } 30% { opacity: 0.4; } 100% { opacity: 0; } }

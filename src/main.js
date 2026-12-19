@@ -20,6 +20,7 @@ import { drinkPotion, applyBuffsToPlayer, pruneExpired } from './logic/buffs.js'
 import { initialBiome, syncBiome, biomeOf, poolForBiome, applyBiomeEffects } from './logic/biomes.js';
 import { normalizeSettings, canRollNow, decideAutoAction, getRollInterval } from './logic/autoRoll.js';
 import { initModals, openModal } from './ui/modals.js';
+import { initEffects, playReveal } from './ui/effects.js';
 
 
 // UI tuning (presentation only, no game rules).
@@ -638,12 +639,17 @@ function autoTick() {
     if (inv.pending === null) return stopAutoRoll('Roll failed'); // receiveAura refused
 
     const decision = decideAutoAction(tierOf(inv.pending), inv, settings, TIERS);
-    if (decision.action === 'pause') return stopAutoRoll(decision.reason); // Aura stays pending
+    if (decision.action === 'pause') {
+      stopAutoRoll(decision.reason); // Aura stays pending
+      playReveal(lastRoll.aura, 'stopped'); // the only Auto-Roll case allowed a cinematic
+      return;
+    }
 
     const result = decision.action === 'trash' ? trashPending(inv) : storePending(inv);
     if (!result.ok) return stopAutoRoll(REASONS[result.reason] ?? 'Action failed');
     autoRoll.lastAction = decision.action === 'trash' ? 'Auto-trashed' : 'Auto-stored';
     apply(result); // renders the card, so lastAction must be set first
+    playReveal(lastRoll.aura, 'auto'); // after the card exists; never a cinematic
 
     autoRoll.timer = setTimeout(autoTick, getRollInterval(effectivePlayer()));
   } catch (err) {
@@ -665,6 +671,7 @@ function toggleAutoRoll() {
 
 // Navigation works even if the content data is broken.
 initModals();
+initEffects();
 
 // Startup: check the data first. If it's broken, say so and don't let the player roll.
 const errors = [
@@ -685,6 +692,7 @@ if (errors.length) {
   $('roll-btn').addEventListener('click', () => {
     if (inv.pending !== null || autoRoll.on) return;
     rollOnce();
+    if (inv.pending !== null) playReveal(lastRoll.aura, 'manual'); // pending = the roll really succeeded
   });
   $('auto-btn').addEventListener('click', toggleAutoRoll);
 

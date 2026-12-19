@@ -14,7 +14,7 @@ export const AURAS = [
   { id: 'rift',     name: 'Rift',      baseRarity: 50000,      tier: 'legendary', biomeModifiers: { corruption: 4 },  visual: { color: '#ff4d8d' }, description: 'A tear in the world.' },
   { id: 'blight',   name: 'Blight',    baseRarity: 200000,     tier: 'legendary', biomeModifiers: {}, biomes: ['corruption'], visual: { color: '#7cff6b' }, description: 'Rot that glows from within.' },
   { id: 'eclipse',  name: 'Eclipse',   baseRarity: 1000000,    tier: 'mythic',    biomeModifiers: {},                 visual: { color: '#f5f5f5' }, description: 'Light swallowed whole.' },
-  { id: 'genesis',  name: 'Genesis',   baseRarity: 10000000, tier: 'mythic',    biomeModifiers: {},                 visual: { color: '#00ffd5' }, description: 'The first aura.' },
+  { id: 'genesis',  name: 'Genesis',   baseRarity: 1000000000, tier: 'mythic',    biomeModifiers: {},                 visual: { color: '#00ffd5' }, description: 'The first aura.' },
 ];
 
 // Cheap guard: catches typos in the table at startup instead of as weird bugs later.

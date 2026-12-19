@@ -20,8 +20,7 @@ import { drinkPotion, applyBuffsToPlayer, pruneExpired } from './logic/buffs.js'
 import { initialBiome, syncBiome, biomeOf, poolForBiome, applyBiomeEffects } from './logic/biomes.js';
 import { normalizeSettings, canRollNow, decideAutoAction, getRollInterval } from './logic/autoRoll.js';
 import { initModals, openModal } from './ui/modals.js';
-import { initEffects, playReveal } from './ui/effects.js';
-
+import { initEffects, playReveal, setWeather } from './ui/effects.js';
 
 // UI tuning (presentation only, no game rules).
 const HISTORY_SIZE = 6;  // how many recent rolls the strip shows
@@ -508,6 +507,7 @@ function renderBuffs() {
 // Current biome banner: name, Luck, countdown. It says nothing about which Auras live where.
 function renderBiome() {
   const b = biomeOf(biome);
+  setWeather(b.id); // Milestone 7b: same biome again does nothing, so it is safe every render
   const banner = $('biome-banner');
   banner.title = b.description;
   banner.replaceChildren(

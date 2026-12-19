@@ -1,6 +1,8 @@
 // Visual effects only. No game logic, no state that belongs in a save file.
-// Entry points: initEffects() once at startup, playReveal(aura, mode) after a roll.
-import { REVEALS, SHORT_REVEAL, NO_REVEAL } from '../data/effects.js';
+// Entry points: initEffects() once at startup, playReveal(aura, mode) after a roll,
+// setWeather(biomeId) whenever the biome is drawn.
+import { REVEALS, SHORT_REVEAL, NO_REVEAL, WEATHER } from '../data/effects.js';
+import { initParticles, startBurst, setWeatherConfig, clearParticles } from './particles.js';
 
 // Pure and DOM-free, so it is unit tested.
 // mode: 'manual' (player rolled), 'stopped' (Auto-Roll stopped on this Aura),
@@ -21,6 +23,7 @@ let cinematicTimer = null;
 let cardTimer = null;      // at most ONE card effect is live; a new one cancels the old
 let cardNode = null;
 let cardClass = '';
+let weatherId = null;      // the biome id last given to setWeather
 
 const prefersReducedMotion = () =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -44,9 +47,23 @@ function clearCard() {
   cardNode = null;
 }
 
+// Weather follows the Effects toggle: off = canvas cleared and loop stopped.
+function applyWeather() {
+  if (effectsActive()) setWeatherConfig(WEATHER[weatherId] ?? null);
+  else clearParticles();
+}
+
+// Safe to call on every render: the same biome again does nothing.
+export function setWeather(biomeId) {
+  if (biomeId === weatherId) return;
+  weatherId = biomeId;
+  applyWeather();
+}
+
 export function setEffectsEnabled(on) {
   enabled = Boolean(on);
   if (!enabled) { clearCinematic(); clearCard(); }
+  applyWeather(); // off clears the particles, on brings the current weather back
 }
 
 // Wires the Settings checkbox and cancels a cinematic when the tab is hidden.
@@ -61,6 +78,7 @@ export function initEffects() {
   const note = document.getElementById('effects-note');
   if (note) note.hidden = !reduced;
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearCinematic(); });
+  initParticles();
 }
 
 // The class is removed by a timer, because animationend never fires when animations are
@@ -89,15 +107,29 @@ function playCinematic(aura, reveal) {
   cinematicTimer = setTimeout(clearCinematic, reveal.ms + 100);
 }
 
+// Burst starts at the middle of the revealed card (screen middle if there is no card).
+function originOf(card) {
+  const r = card?.getBoundingClientRect();
+  return r
+    ? { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+    : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+}
+
 // Call AFTER the card is drawn. A visual bug must never stop the game or Auto-Roll.
 export function playReveal(aura, mode) {
   try {
     if (!effectsActive()) return;
-    const reveal = chooseReveal(aura.tier, mode, activePriority);
-    if (reveal.style === 'none') return;
     const card = document.querySelector('#result .result');
-    if (card) playCard(card, reveal);
-    if (reveal.style === 'cinematic') playCinematic(aura, reveal);
+    const reveal = chooseReveal(aura.tier, mode, activePriority);
+    if (reveal.style !== 'none') {
+      if (card) playCard(card, reveal);
+      if (reveal.style === 'cinematic') playCinematic(aura, reveal);
+    }
+    // Same rule as the cinematic: no burst while Auto-Roll is still running.
+    const burst = REVEALS[aura.tier]?.burst;
+    if (burst && (mode === 'manual' || mode === 'stopped')) {
+      startBurst(burst, originOf(card), aura.visual.color);
+    }
   } catch (err) {
     console.error('Reveal effect error:', err);
   }

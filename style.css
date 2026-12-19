@@ -574,3 +574,15 @@ dialog.modal[open] .modal-card { animation: modal-in 180ms var(--ease); }
 
 /* Milestone 6a: potions */
 .buff-time { font-variant-numeric: tabular-nums; }
+
+/* Milestone 6b: biome banner + special Index cards */
+.biome-banner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.9rem;
+  width: 100%; padding: 0.6rem 0.9rem; margin-bottom: 0.75rem;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md);
+}
+.biome-banner h3 { margin: 0; font-size: 1rem; }
+.biome-banner .chips { margin-top: 0; }
+.biome-banner .biome-time { margin: 0 0 0 auto; font-variant-numeric: tabular-nums; }
+.biome-tag { margin: 0.25rem 0 0; }
+.card.special .tier { color: var(--muted); font-style: italic; }

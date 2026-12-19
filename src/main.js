@@ -4,10 +4,11 @@ import { INVENTORY_CAPACITY, AUTO_ROLL } from './data/config.js';
 import { SLOTS, EQUIPMENT } from './data/equipment.js';
 import { RECIPES } from './data/recipes.js';
 import { POTIONS, POTION_RECIPES } from './data/potions.js';
+import { BIOMES } from './data/biomes.js';
 import { validateContent } from './logic/validate.js';
 import { createPlayer, performBuffedRoll } from './logic/roll.js';
 import { getTotalLuck } from './logic/luck.js';
-import { getCollection } from './logic/collection.js';
+import { getCollection, cardKind, isExclusive } from './logic/collection.js';
 import {
   createInventory, receiveAura, storePending, trashPending,
   equipPending, equipFromInventory, trashFromInventory,
@@ -16,6 +17,7 @@ import { createGear, equipGear, unequipGear, getGearEffects, hasGear } from './l
 import { craft, craftPotion, getIngredientStatus, validateCraftingData } from './logic/crafting.js';
 import { applyGearEffects } from './logic/playerStats.js';
 import { drinkPotion, applyBuffsToPlayer, pruneExpired } from './logic/buffs.js';
+import { initialBiome, syncBiome, biomeOf, poolForBiome, applyBiomeEffects } from './logic/biomes.js';
 import { normalizeSettings, canRollNow, decideAutoAction, getRollInterval } from './logic/autoRoll.js';
 import { initModals, openModal } from './ui/modals.js';
 
@@ -39,9 +41,10 @@ const slotOf = (id) => gearById.get(id).slot;
 const effectsOf = (id) => gearById.get(id).effects;
 const tierOf = (key) => auraByKey.get(key).tier;
 
-// Potion lookup, same idea.
+// Potion and biome lookups, same idea.
 const potionById = new Map(POTIONS.map((p) => [p.id, p]));
 const potionOf = (id) => potionById.get(id);
+const biomeNameById = new Map(BIOMES.map((b) => [b.id, b.name]));
 
 const EFFECT_LABELS = { luck: 'Luck', bonusBoost: 'Bonus', rollSpeed: 'Speed' };
 
@@ -64,6 +67,7 @@ let inv = createInventory(INVENTORY_CAPACITY);
 let gear = createGear(SLOTS.map((s) => s.id));
 let potionStock = {};  // { potionId: count } crafted potions not yet drunk
 let buffs = [];        // active potion effects: { id, expiresAt } or { id, rollsLeft }
+let biome = initialBiome(Date.now()); // current biome: { id, endsAt }. Separate from buffs.
 let lastRoll = null;
 let shownRoll = 0;     // roll number whose card was last drawn, so only a NEW roll animates
 let shownAutoRoll = 0; // same idea, for the read-only card shown during Auto-Roll
@@ -84,9 +88,25 @@ const tierLine = (a) => `${tierById.get(a.tier).name} · 1 in ${fmt(a.baseRarity
 const slotName = (slotId) => SLOTS.find((s) => s.id === slotId)?.name ?? slotId;
 const needsText = (status) => status.map((s) => `${tierById.get(s.tier).name} ${s.have}/${s.need}`).join(' · ');
 
-// The player as seen by a roll RIGHT NOW: gear + active potions. A copy, never saved.
+// The player as seen by a roll RIGHT NOW: gear + biome + active potions. A copy, never saved.
 // Used by the stats and the Auto-Roll interval, so the screen matches what rolls will use.
 const effectivePlayer = (now = Date.now()) => applyBuffsToPlayer(player, buffs, now, potionOf);
+
+// Starts a new biome if the current one has ended, then puts the biome's Luck on the player.
+// Called at the start of every roll, every render and every ticker beat, so no part of the
+// game can ever use a biome that has already ended. Returns true if the biome changed.
+function syncWorld(now) {
+  const result = syncBiome(biome, now);
+  biome = result.state;
+  applyBiomeEffects(player, biomeOf(biome));
+  return result.changed;
+}
+
+// "4:32 left"
+function timeLeftText(endsAt, now) {
+  const s = Math.max(0, Math.ceil((endsAt - now) / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} left`;
+}
 
 // Gives an element its Aura color and a 0-1 glow strength (rarer = stronger).
 // CSS does the rest through var(--aura) and var(--glow).
@@ -153,20 +173,36 @@ function recordRoll(roll) {
   rollHistory = [entry, ...rollHistory].slice(0, HISTORY_SIZE);
 }
 
-// Collection index: undiscovered Auras stay hidden as "???" until you roll them.
+// Collection index. What a card may show comes from cardKind (pure, tested):
+//   full    = everything, plus the biome tag for exclusive Auras
+//   locked  = undiscovered normal Aura: tier and odds, as before
+//   special = undiscovered EXCLUSIVE Aura: only "???" and a muted tag. No name, tier, odds or biome.
 function renderIndex() {
   const { entries, found, total } = getCollection(AURAS, inv.discovered, auraKey);
   $('count').textContent = `(${found}/${total} discovered)`;
   $('aura-list').replaceChildren(
-    ...entries.map(({ aura, discovered, timesRolled }) => {
-      const li = el('li', { className: discovered ? 'card' : 'card locked' });
-      if (discovered) {
+    ...entries.map((entry) => {
+      const { aura, timesRolled } = entry;
+      const kind = cardKind(entry);
+      const li = el('li', { className: kind === 'full' ? 'card' : kind === 'special' ? 'card locked special' : 'card locked' });
+      if (kind === 'full') {
         li.style.setProperty('--aura', aura.visual.color);
         li.append(
           el('h3', { textContent: aura.name }),
           el('div', { className: 'tier', textContent: tierLine(aura) }),
+        );
+        if (isExclusive(aura)) {
+          const names = aura.biomes.map((id) => biomeNameById.get(id) ?? id).join(', ');
+          li.append(el('p', { className: 'muted biome-tag', textContent: `Biome: ${names}` }));
+        }
+        li.append(
           el('p', { textContent: aura.description }),
           el('p', { className: 'muted', textContent: `Rolled ×${fmt(timesRolled)}` }),
+        );
+      } else if (kind === 'special') {
+        li.append(
+          el('h3', { textContent: '???' }),
+          el('div', { className: 'tier', textContent: '??? • Special' }),
         );
       } else {
         li.append(
@@ -182,7 +218,7 @@ function renderIndex() {
 
 function renderStats() {
   const now = Date.now();
-  const eff = effectivePlayer(now); // gear + potions
+  const eff = effectivePlayer(now); // gear + biome + potions
   $('roll-count').textContent = fmt(player.rollCount);
   $('luck').textContent = `x${fmt(getTotalLuck(eff, player.rollCount + 1))}`;
   // Effective speed = base interval / real interval, so the minimum-interval cap is respected.
@@ -440,8 +476,7 @@ function renderPotions() {
 // "4:32 left" for timed potions, "Next roll" for single-use ones.
 function buffTimeText(b, now) {
   if (b.rollsLeft !== undefined) return b.rollsLeft === 1 ? 'Next roll' : `Next ${b.rollsLeft} rolls`;
-  const s = Math.max(0, Math.ceil((b.expiresAt - now) / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} left`;
+  return timeLeftText(b.expiresAt, now);
 }
 
 // Active potions panel. Redrawn on actions; the 1-second ticker only edits the time text.
@@ -469,18 +504,35 @@ function renderBuffs() {
   );
 }
 
+// Current biome banner: name, Luck, countdown. It says nothing about which Auras live where.
+function renderBiome() {
+  const b = biomeOf(biome);
+  const banner = $('biome-banner');
+  banner.title = b.description;
+  banner.replaceChildren(
+    el('h3', { textContent: b.name }),
+    effectChips({ luck: b.luckMultiplier }),
+    el('p', { className: 'muted biome-time', id: 'biome-time', textContent: timeLeftText(biome.endsAt, Date.now()) }),
+  );
+}
+
 // Runs once per second, completely separate from the Auto-Roll timer.
-// Normally it only edits the countdown text. If a buff just expired it drops it
-// and redraws only the buff list and stats (never the whole page).
-function tickBuffs() {
+// Normally it only edits countdown text. If the biome changed or a potion expired,
+// it redraws only that panel plus the stats (never the whole page).
+function tickWorld() {
   const now = Date.now();
+  const biomeChanged = syncWorld(now);
   const live = pruneExpired(buffs, now);
-  if (live.length !== buffs.length) {
-    buffs = live;
-    renderBuffs();
+  const buffsChanged = live.length !== buffs.length;
+  if (buffsChanged) buffs = live;
+
+  if (biomeChanged || buffsChanged) {
+    if (biomeChanged) renderBiome();
+    if (buffsChanged) renderBuffs();
     renderStats();
     return;
   }
+  $('biome-time').textContent = timeLeftText(biome.endsAt, now);
   for (const node of document.querySelectorAll('.buff-time')) {
     const b = buffs.find((x) => x.id === node.dataset.id);
     if (b) node.textContent = buffTimeText(b, now);
@@ -526,9 +578,12 @@ function changeSetting(patch) {
 // Every panel and modal is redrawn, even closed ones, so opening a modal
 // always shows current data with no extra "refresh on open" code.
 function renderAll() {
-  // Gear changes Luck and Roll Speed, so re-sync the player before drawing anything.
+  // Gear changes Luck and Roll Speed, and the biome changes Luck, so re-sync the
+  // player before drawing anything.
   applyGearEffects(player, getGearEffects(gear, effectsOf));
+  syncWorld(Date.now());
   renderStats();
+  renderBiome();
   renderPending();
   renderHistory();
   renderEquipped();
@@ -557,8 +612,10 @@ function stopAutoRoll(reason = '') {
 
 // One roll, shared by the manual button and Auto-Roll.
 function rollOnce() {
-  const now = Date.now(); // captured ONCE: the roll and its charge use the same moment
-  const roll = performBuffedRoll(player, buffs, AURAS, now, potionOf);
+  const now = Date.now(); // captured ONCE: biome, potions and the roll all use this moment
+  syncWorld(now);         // a biome that just ended is replaced BEFORE this roll
+  const pool = poolForBiome(AURAS, biomeOf(biome).id); // exclusive Auras only in their biome
+  const roll = performBuffedRoll(player, buffs, pool, now, potionOf);
   lastRoll = roll;
   recordRoll(roll);
   const received = receiveAura(inv, auraKey(roll.aura));
@@ -636,5 +693,5 @@ if (errors.length) {
   $('set-autotrash').addEventListener('change', (e) => changeSetting({ autoTrash: e.target.checked }));
   $('set-trash').addEventListener('change', (e) => changeSetting({ trashUpToTier: e.target.value }));
 
-  setInterval(tickBuffs, 1000); // countdowns + expiry; independent of the Auto-Roll chain
+  setInterval(tickWorld, 1000); // countdowns, expiry and biome changes; independent of the Auto-Roll chain
 }

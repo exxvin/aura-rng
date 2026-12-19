@@ -2,10 +2,16 @@ import { validateAuras } from '../data/auras.js'; // reuse Milestone 1 checks
 import { BONUS_ROLLS } from '../data/config.js';
 import { EQUIPMENT } from '../data/equipment.js';
 import { POTIONS, POTION_RECIPES } from '../data/potions.js';
+import { BIOMES, BIOME_ROTATION } from '../data/biomes.js';
 
 // Returns a list of problem strings. Empty list = data is OK.
-// `bonuses` and `equipment` default to the real data; tests can pass their own.
-export function validateContent(auras, tiers, bonuses = BONUS_ROLLS, equipment = EQUIPMENT, potions = POTIONS, potionRecipes = POTION_RECIPES) {
+// Every data table defaults to the real data; tests can pass their own.
+export function validateContent(
+  auras, tiers,
+  bonuses = BONUS_ROLLS, equipment = EQUIPMENT,
+  potions = POTIONS, potionRecipes = POTION_RECIPES,
+  biomes = BIOMES, rotation = BIOME_ROTATION,
+) {
   const errors = [...validateAuras(auras)];
 
   const tierIds = new Set();
@@ -74,5 +80,51 @@ export function validateContent(auras, tiers, bonuses = BONUS_ROLLS, equipment =
     }
   }
 
+  // Biomes
+  const biomeIds = new Set();
+  for (const b of biomes) {
+    if (typeof b.id !== 'string' || !b.id) errors.push('Biome with missing id');
+    if (biomeIds.has(b.id)) errors.push(`Biome ${b.id}: duplicate id`);
+    biomeIds.add(b.id);
+    if (!b.name) errors.push(`Biome ${b.id}: missing name`);
+    if (!Number.isFinite(b.weight) || b.weight <= 0) errors.push(`Biome ${b.id}: weight must be a number above 0`);
+    if (!Number.isFinite(b.luckMultiplier) || b.luckMultiplier <= 0) errors.push(`Biome ${b.id}: luckMultiplier must be a number above 0`);
+  }
+
+  const fallback = biomes.find((b) => b.id === rotation.fallbackId);
+  if (!fallback) errors.push(`Biome rotation: fallback biome "${rotation.fallbackId}" does not exist`);
+  else if (fallback.luckMultiplier !== 1) errors.push('Biome rotation: the fallback biome must have luckMultiplier 1');
+
+  const { minDurationMs: lo, maxDurationMs: hi, stepMs: step } = rotation;
+  if (![lo, hi, step].every((n) => Number.isFinite(n) && n > 0)) {
+    errors.push('Biome rotation: min, max and step must be numbers above 0');
+  } else if (lo > hi) {
+    errors.push('Biome rotation: minDurationMs must not be above maxDurationMs');
+  } else if ((hi - lo) % step !== 0) {
+    errors.push('Biome rotation: (max - min) must be a whole number of steps');
+  }
+
+  // Exclusive Auras: valid biome ids, and a safe fallback in every biome's pool.
+  for (const a of auras) {
+    if (a.biomes === undefined) continue;
+    if (!Array.isArray(a.biomes) || a.biomes.length === 0) {
+      errors.push(`${a.id}: biomes must be a non-empty list of biome ids`);
+    } else {
+      for (const id of a.biomes) if (!biomeIds.has(id)) errors.push(`${a.id}: unknown biome "${id}"`);
+    }
+  }
+  const everywhere = auras.filter((a) => a.biomes === undefined);
+  if (everywhere.length === 0) {
+    errors.push('Biomes: at least one Aura must roll in every biome (an Aura with no biomes field)');
+  } else {
+    // The commonest Aura in a pool takes all leftover probability, so an exclusive Aura
+    // must never be the commonest one.
+    const commonest = Math.min(...everywhere.map((a) => a.baseRarity));
+    for (const a of auras) {
+      if (a.biomes !== undefined && !(a.baseRarity > commonest)) {
+        errors.push(`${a.id}: an exclusive Aura must be rarer than the most common everywhere-Aura (1 in ${commonest})`);
+      }
+    }
+  }
   return errors;
 }

@@ -21,6 +21,7 @@ import { initialBiome, syncBiome, biomeOf, poolForBiome, applyBiomeEffects } fro
 import { normalizeSettings, canRollNow, decideAutoAction, getRollInterval } from './logic/autoRoll.js';
 import { initModals, openModal } from './ui/modals.js';
 import { initEffects, playReveal, setWeather } from './ui/effects.js';
+import { recordAutoRollSuccess, startAutoSound, stopAutoSound } from './ui/audio.js';
 
 // UI tuning (presentation only, no game rules).
 const HISTORY_SIZE = 6;  // how many recent rolls the strip shows
@@ -76,7 +77,7 @@ let rollHistory = [];  // UI-only: newest first, never saved, not part of inv or
 // Auto-Roll state. `on` is the only user-facing state; stopping for a reason
 // (valuable Aura, full bag, error) is just "turn OFF + remember the message".
 // Plain data, so M8 can save it later. Settings are filled in after the data check.
-const autoRoll = { on: false, timer: null, message: '', lastAction: '' };
+const autoRoll = { on: false, timer: null, message: '', lastAction: '', soundSession: 0 };
 let settings = null;
 
 // Builds an element; textContent (not innerHTML) so data can never inject markup.
@@ -604,6 +605,7 @@ function renderAll() {
 // manual Roll button can never disagree. It only stops the timer: it never
 // touches inv, so a pending Aura is always left exactly as it is.
 function stopAutoRoll(reason = '') {
+  stopAutoSound(); // ends the sound session, resets the counter, cancels a playing auto tick
   clearTimeout(autoRoll.timer);
   autoRoll.timer = null;
   autoRoll.on = false;
@@ -640,8 +642,9 @@ function autoTick() {
 
     const decision = decideAutoAction(tierOf(inv.pending), inv, settings, TIERS);
     if (decision.action === 'pause') {
+      recordAutoRollSuccess(autoRoll.soundSession, false);
       stopAutoRoll(decision.reason); // Aura stays pending
-      playReveal(lastRoll.aura, 'stopped'); // the only Auto-Roll case allowed a cinematic
+      playReveal(lastRoll.aura, 'auto', undefined, 'stopped'); // stopped-tier audio, existing auto visual
       return;
     }
 
@@ -649,7 +652,8 @@ function autoTick() {
     if (!result.ok) return stopAutoRoll(REASONS[result.reason] ?? 'Action failed');
     autoRoll.lastAction = decision.action === 'trash' ? 'Auto-trashed' : 'Auto-stored';
     apply(result); // renders the card, so lastAction must be set first
-    playReveal(lastRoll.aura, 'auto'); // after the card exists; never a cinematic
+    recordAutoRollSuccess(autoRoll.soundSession);
+    playReveal(lastRoll.aura, 'auto', undefined, 'none'); // audio was handled at successful receipt
 
     autoRoll.timer = setTimeout(autoTick, getRollInterval(effectivePlayer()));
   } catch (err) {
@@ -663,6 +667,7 @@ function toggleAutoRoll() {
   if (autoRoll.timer !== null) return;    // guard: never start a second chain
   const gate = canRollNow(inv, settings);
   if (!gate.ok) return stopAutoRoll(gate.reason); // stays OFF, says why
+  autoRoll.soundSession = startAutoSound(); // new sound session, counter back to 0
   autoRoll.on = true;
   autoRoll.message = '';
   renderAutoRoll();

@@ -1,8 +1,10 @@
 // Visual effects only. No game logic, no state that belongs in a save file.
 // Entry points: initEffects() once at startup, playReveal(aura, mode) after a roll,
 // setWeather(biomeId) whenever the biome is drawn.
+// playReveal also triggers the Milestone 7c sound (ui/audio.js), so main.js has no sound code.
 import { REVEALS, SHORT_REVEAL, NO_REVEAL, WEATHER } from '../data/effects.js';
 import { initParticles, startBurst, setWeatherConfig, clearParticles } from './particles.js';
+import { initAudio, playSoundFor } from './audio.js';
 
 // Pure and DOM-free, so it is unit tested.
 // mode: 'manual' (player rolled), 'stopped' (Auto-Roll stopped on this Aura),
@@ -79,6 +81,7 @@ export function initEffects() {
   if (note) note.hidden = !reduced;
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearCinematic(); });
   initParticles();
+  initAudio();
 }
 
 // The class is removed by a timer, because animationend never fires when animations are
@@ -116,7 +119,10 @@ function originOf(card) {
 }
 
 // Call AFTER the card is drawn. A visual bug must never stop the game or Auto-Roll.
-export function playReveal(aura, mode) {
+export function playReveal(aura, mode, session, soundMode = mode) {
+  // Sound first, and before the effects check: it must work with Visual effects off or
+  // reduced motion on. It has its own try/catch, so an audio problem never reaches the game.
+  playSoundFor(aura?.tier, soundMode, session); // session: only used by mode 'auto' (see ui/audio.js)
   try {
     if (!effectsActive()) return;
     const card = document.querySelector('#result .result');

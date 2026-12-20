@@ -91,20 +91,58 @@
   </div>
 
   <!-- Modals -->
-  <dialog id="modal-inventory" class="modal" aria-labelledby="inv-h">
+  <dialog id="modal-inventory" class="modal modal-panel" aria-labelledby="inv-h">
     <div class="modal-card">
       <header class="modal-head">
-        <h2 id="inv-h">Inventory <span id="inv-count" class="muted"></span></h2>
+        <h2 id="inv-h">Aura Storage <span id="inv-count" class="muted"></span></h2>
         <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
       </header>
-      <div class="modal-body">
-        <ul id="inv-list" class="stack tiles"></ul>
+      <div class="modal-body inventory-body">
+        <div class="inventory-layout">
+          <aside class="inventory-sidebar" aria-label="Selected Aura">
+            <section class="inventory-side-card">
+              <h3 id="inv-preview-h">Aura Preview</h3>
+              <div id="inv-preview" class="inventory-preview-content"></div>
+            </section>
+            <section class="inventory-side-card">
+              <h3 id="inv-info-h">Information</h3>
+              <div id="inv-info" class="inventory-info-content"></div>
+            </section>
+            <section class="inventory-side-card inventory-actions-panel">
+              <h3 id="inv-actions-h">Actions</h3>
+              <div class="actions">
+                <button type="button" id="inv-equip">Equip</button>
+                <button type="button" id="inv-trash" class="btn-danger">Trash</button>
+              </div>
+            </section>
+          </aside>
+          <section class="inventory-catalog" aria-label="Stored Auras">
+            <div class="inventory-tabs" role="tablist" aria-label="Aura category">
+              <button type="button" class="inventory-tab" id="inv-tab-regular" role="tab" aria-controls="inv-list" aria-selected="true" data-inventory-category="regular">
+                Regular <span id="inv-regular-count"></span>
+              </button>
+              <button type="button" class="inventory-tab" id="inv-tab-special" role="tab" aria-controls="inv-list" aria-selected="false" data-inventory-category="special">
+                Special <span id="inv-special-count"></span>
+              </button>
+            </div>
+            <div class="inventory-tools">
+              <input id="inv-search" type="search" placeholder="Search..." aria-label="Search stored Auras">
+              <label class="sr-only" for="inv-sort">Sort Auras</label>
+              <select id="inv-sort">
+                <option value="oldest">Oldest</option>
+                <option value="rarity">Rarity</option>
+                <option value="name">Name</option>
+              </select>
+            </div>
+            <ul id="inv-list" class="inventory-grid" role="tabpanel" aria-labelledby="inv-tab-regular"></ul>
+          </section>
+        </div>
       </div>
       <p class="message" role="status"></p>
     </div>
   </dialog>
 
-  <dialog id="modal-crafting" class="modal" aria-labelledby="craft-h">
+  <dialog id="modal-crafting" class="modal modal-panel" aria-labelledby="craft-h">
     <div class="modal-card">
       <header class="modal-head">
         <h2 id="craft-h">Crafting</h2>
@@ -121,7 +159,7 @@
     </div>
   </dialog>
 
-  <dialog id="modal-potions" class="modal" aria-labelledby="potions-h">
+  <dialog id="modal-potions" class="modal modal-panel" aria-labelledby="potions-h">
     <div class="modal-card">
       <header class="modal-head">
         <h2 id="potions-h">Potions</h2>
@@ -135,7 +173,7 @@
     </div>
   </dialog>
 
-  <dialog id="modal-index" class="modal" aria-labelledby="index-h">
+  <dialog id="modal-index" class="modal modal-panel" aria-labelledby="index-h">
     <div class="modal-card">
       <header class="modal-head">
         <h2 id="index-h">Aura Index <span id="count" class="muted"></span></h2>

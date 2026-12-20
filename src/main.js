@@ -77,6 +77,9 @@ let lastRoll = null;
 let shownRoll = 0;     // roll number whose card was last drawn, so only a NEW roll animates
 let shownAutoRoll = 0; // same idea, for the read-only card shown during Auto-Roll
 let rollHistory = [];  // UI-only: newest first, never saved, not part of inv or player
+let inventorySelection = null;
+let inventoryCategory = 'regular';
+let inventorySort = 'oldest';
 
 // Auto-Roll state. `on` is the only user-facing state; stopping for a reason
 // (valuable Aura, full bag, error) is just "turn OFF + remember the message".
@@ -330,28 +333,120 @@ function renderEquipped() {
 }
 
 function renderInventory() {
-  const list = $('inv-list');
+  const entries = inv.items.map((key, index) => ({ index, aura: auraByKey.get(key) }));
+  const categoryEntries = entries.filter(({ aura }) => (isExclusive(aura) ? 'special' : 'regular') === inventoryCategory);
+  const query = $('inv-search').value.trim().toLocaleLowerCase();
+  const visibleEntries = categoryEntries.filter(({ aura }) => (
+    !query
+    || aura.name.toLocaleLowerCase().includes(query)
+    || tierById.get(aura.tier).name.toLocaleLowerCase().includes(query)
+  ));
+  if (inventorySort === 'rarity') visibleEntries.sort((a, b) => a.aura.baseRarity - b.aura.baseRarity || a.index - b.index);
+  if (inventorySort === 'name') visibleEntries.sort((a, b) => a.aura.name.localeCompare(b.aura.name) || a.index - b.index);
+
   $('inv-count').textContent = `(${inv.items.length}/${inv.capacity})`;
-  if (inv.items.length === 0) {
-    list.replaceChildren(el('li', { className: 'muted', textContent: 'Empty.' }));
+  const counts = entries.reduce((result, { aura }) => {
+    result[isExclusive(aura) ? 'special' : 'regular']++;
+    return result;
+  }, { regular: 0, special: 0 });
+  $('inv-regular-count').textContent = counts.regular;
+  $('inv-special-count').textContent = counts.special;
+  for (const category of ['regular', 'special']) {
+    const tab = $(`inv-tab-${category}`);
+    const active = inventoryCategory === category;
+    tab.setAttribute('aria-selected', String(active));
+    tab.classList.toggle('active', active);
+  }
+
+  if (!visibleEntries.some(({ index }) => index === inventorySelection)) {
+    inventorySelection = visibleEntries[0]?.index ?? null;
+  }
+  const selectedKey = inventorySelection === null ? null : inv.items[inventorySelection];
+  const selectedAura = selectedKey === undefined ? null : auraByKey.get(selectedKey);
+  const preview = $('inv-preview');
+  const info = $('inv-info');
+  if (selectedAura) {
+    preview.replaceChildren(
+      el('span', { className: 'inventory-orb', 'aria-hidden': 'true' }),
+      el('h4', { textContent: selectedAura.name }),
+      el('div', { className: 'tier', textContent: tierLine(selectedAura) }),
+    );
+    setAuraStyle(preview, selectedAura);
+    info.replaceChildren(
+      el('p', { className: 'inventory-kind', textContent: isExclusive(selectedAura) ? 'Special Aura' : 'Regular Aura' }),
+      el('p', { textContent: selectedAura.description }),
+      el('p', { className: 'muted', textContent: `${inv.items.filter((key) => key === selectedKey).length} stored` }),
+    );
+  } else {
+    preview.replaceChildren(el('p', { className: 'muted', textContent: 'No Aura selected.' }));
+    info.replaceChildren(el('p', { className: 'muted', textContent: inv.items.length ? 'No Auras match the current filters.' : 'Your Inventory is empty.' }));
+  }
+  $('inv-equip').disabled = inventorySelection === null;
+  $('inv-trash').disabled = inventorySelection === null;
+
+  const list = $('inv-list');
+  list.setAttribute('aria-labelledby', `inv-tab-${inventoryCategory}`);
+  if (visibleEntries.length === 0) {
+    const message = inv.items.length === 0 ? 'No Auras stored yet.' : 'No Auras match these filters.';
+    list.replaceChildren(el('li', { className: 'inventory-empty muted', textContent: message }));
     return;
   }
   list.replaceChildren(
-    ...inv.items.map((key, i) => {
-      const aura = auraByKey.get(key);
-      const li = el('li', { className: 'slot aura-accent' });
-      setAuraStyle(li, aura);
-      li.append(
+    ...visibleEntries.map(({ index, aura }) => {
+      const card = el('button', { type: 'button', className: 'inventory-item aura-accent' });
+      card.setAttribute('aria-pressed', String(index === inventorySelection));
+      card.setAttribute('aria-label', `${aura.name}, ${tierLine(aura)}${isExclusive(aura) ? ', Special' : ''}`);
+      setAuraStyle(card, aura);
+      card.append(
         el('h3', { textContent: aura.name }),
         el('div', { className: 'tier', textContent: tierLine(aura) }),
-        actions(
-          button('Equip', () => apply(equipFromInventory(inv, i))),
-          button('Trash', () => apply(trashFromInventory(inv, i)), 'btn-danger'),
-        ),
       );
+      if (isExclusive(aura)) card.append(el('span', { className: 'inventory-item-kind', textContent: 'Special' }));
+      card.addEventListener('click', () => {
+        inventorySelection = index;
+        renderInventory();
+      });
+      const li = el('li');
+      li.append(card);
       return li;
     }),
   );
+}
+
+function actOnSelectedInventory(action) {
+  if (inventorySelection === null) return;
+  const index = inventorySelection;
+  const result = action(inv, index);
+  if (result.ok) inventorySelection = Math.min(index, result.inventory.items.length - 1);
+  apply(result);
+}
+
+function initInventoryControls() {
+  const tabs = [...document.querySelectorAll('[data-inventory-category]')];
+  for (const [index, tab] of tabs.entries()) {
+    tab.addEventListener('click', () => {
+      inventoryCategory = tab.dataset.inventoryCategory;
+      renderInventory();
+    });
+    tab.addEventListener('keydown', (event) => {
+      const next = event.key === 'ArrowRight' ? tabs[(index + 1) % tabs.length]
+        : event.key === 'ArrowLeft' ? tabs[(index - 1 + tabs.length) % tabs.length]
+          : event.key === 'Home' ? tabs[0]
+            : event.key === 'End' ? tabs[tabs.length - 1]
+              : null;
+      if (!next) return;
+      event.preventDefault();
+      next.focus();
+      next.click();
+    });
+  }
+  $('inv-search').addEventListener('input', renderInventory);
+  $('inv-sort').addEventListener('change', (event) => {
+    inventorySort = event.target.value;
+    renderInventory();
+  });
+  $('inv-equip').addEventListener('click', () => actOnSelectedInventory(equipFromInventory));
+  $('inv-trash').addEventListener('click', () => actOnSelectedInventory(trashFromInventory));
 }
 
 function renderGear() {
@@ -796,6 +891,7 @@ if (errors.length) {
 } else {
   loadSavedGame();
   renderSettings();
+  initInventoryControls();
   renderAll();
 
   $('roll-btn').addEventListener('click', () => {

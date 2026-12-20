@@ -471,6 +471,8 @@ dialog.modal {
 }
 dialog.modal::backdrop { background: rgba(5, 7, 12, 0.72); backdrop-filter: blur(3px); }
 
+dialog.modal-panel { width: min(960px, 94vw); }
+
 .modal-card {
   display: flex;
   flex-direction: column;
@@ -480,6 +482,12 @@ dialog.modal::backdrop { background: rgba(5, 7, 12, 0.72); backdrop-filter: blur
   border-radius: var(--radius);
   background: linear-gradient(180deg, var(--surface-2), var(--surface));
   box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.9);
+}
+dialog.modal-panel .modal-card {
+  height: min(90vh, 800px);
+  height: min(90dvh, 800px);
+  max-height: min(90vh, 800px);
+  max-height: min(90dvh, 800px);
 }
 dialog.modal[open] .modal-card { animation: modal-in 180ms var(--ease); }
 @keyframes modal-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
@@ -500,9 +508,176 @@ dialog.modal[open] .modal-card { animation: modal-in 180ms var(--ease); }
   overflow-y: auto;             /* only the body scrolls; header stays put */
   overscroll-behavior: contain; /* scroll never leaks to the page behind */
 }
+dialog.modal-panel .modal-body { flex: 1; }
 .modal-body > .muted { margin: 0 0 1rem; }
 
 .modal-card > .message { padding: 0.5rem 1.25rem 0.75rem; }
+
+/* ============ Inventory storage layout ============ */
+.inventory-body {
+  display: flex;
+  overflow: hidden;
+}
+
+.inventory-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.42fr) minmax(0, 1fr);
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.inventory-sidebar {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  min-width: 0;
+  min-height: 0;
+}
+
+.inventory-side-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface) 78%, var(--bg));
+}
+.inventory-side-card h3 { flex: none; margin: 0 0 0.5rem; font-size: 0.9rem; }
+
+.inventory-preview-content {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  align-content: center;
+  justify-items: center;
+  gap: 0.2rem;
+  overflow: hidden;
+  text-align: center;
+}
+.inventory-preview-content h4 {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  color: var(--aura, var(--text));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inventory-orb {
+  width: clamp(2.5rem, 8vh, 5rem);
+  aspect-ratio: 1;
+  border: 1px solid color-mix(in srgb, var(--aura) 65%, var(--border));
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--aura) 76%, transparent), transparent 72%);
+  box-shadow: 0 0 1.5rem color-mix(in srgb, var(--aura) 45%, transparent);
+}
+
+.inventory-info-content {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.inventory-info-content p { margin: 0.3rem 0; }
+.inventory-kind { color: var(--muted); font-size: 0.8rem; font-weight: 600; }
+
+.inventory-actions-panel .actions { display: grid; grid-template-columns: 1fr; gap: 0.4rem; margin-top: 0.5rem; }
+.inventory-actions-panel .actions button { min-height: 38px; padding: 0 0.75rem; }
+
+.inventory-catalog {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 0;
+}
+
+.inventory-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.inventory-tab {
+  min-width: 0;
+  min-height: 42px;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  box-shadow: none;
+}
+.inventory-tab[aria-selected="true"] {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: color-mix(in srgb, var(--accent) 17%, var(--surface));
+  color: var(--text);
+}
+.inventory-tab span { color: var(--muted); font-size: 0.8em; font-variant-numeric: tabular-nums; }
+
+.inventory-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(105px, 28%); gap: 0.5rem; min-width: 0; }
+.inventory-tools input, .inventory-tools select {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.inventory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  align-content: start;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0.2rem 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  list-style: none;
+}
+.inventory-grid > li { min-width: 0; }
+.inventory-item {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 0.3rem;
+  width: 100%;
+  min-width: 0;
+  min-height: 88px;
+  padding: 0.65rem 0.7rem;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--aura);
+  border-radius: var(--radius-md);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--aura) 12%, transparent), transparent 60%),
+    var(--card-bg);
+  color: var(--text);
+  text-align: left;
+  box-shadow: var(--shadow-1);
+}
+.inventory-item[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--aura) 70%, var(--accent));
+  box-shadow: var(--shadow-1), 0 0 18px -10px var(--aura);
+}
+.inventory-item:hover:not(:disabled) { border-color: var(--aura); }
+.inventory-item h3 {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  color: var(--aura);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inventory-item .tier { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inventory-item-kind { color: var(--muted); font-size: 0.7rem; }
+.inventory-empty { grid-column: 1 / -1; align-self: stretch; display: grid; place-items: center; padding: 1rem; text-align: center; }
 
 /* ============ Small screens ============ */
 @media (max-width: 699px) {
@@ -518,6 +693,18 @@ dialog.modal[open] .modal-card { animation: modal-in 180ms var(--ease); }
   /* Modals fill the whole screen */
   dialog.modal { width: 100%; max-width: 100%; height: 100%; max-height: 100%; }
   .modal-card { height: 100%; max-height: none; border-radius: 0; border: 0; }
+  dialog.modal-panel .modal-card { height: 100%; max-height: none; }
+
+  .inventory-body { padding: 0.75rem; }
+  .inventory-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 0.5rem; }
+  .inventory-sidebar { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(100px, 1fr) auto; gap: 0.5rem; }
+  .inventory-side-card { padding: 0.65rem; }
+  .inventory-actions-panel { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.75rem; }
+  .inventory-actions-panel h3 { margin: 0; }
+  .inventory-actions-panel .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 0; }
+  .inventory-catalog { gap: 0.4rem; }
+  .inventory-tools { grid-template-columns: minmax(0, 1fr) minmax(95px, 32%); gap: 0.4rem; }
+  .inventory-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 130px), 1fr)); }
 }
 
 @media (max-width: 480px) {

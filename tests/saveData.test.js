@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SAVE_VERSION, MIGRATIONS, buildSave, parseSave } from '../src/logic/saveData.js';
+import { MAX_TIMED_POTION_DURATION_MS } from '../src/data/potions.js';
 
 const NOW = 1_000_000;
 const MIN = 60_000;
@@ -20,6 +21,7 @@ const catalog = {
   slotIds: ['left', 'right'],
   gearSlotOf: (id) => own(GEAR_SLOT, id),
   potionOf: (id) => own(POTIONS, id),
+  maxTimedPotionDurationMs: MAX_TIMED_POTION_DURATION_MS,
   biomeIds: new Set(['normal', 'rainy']),
   rotation: { maxDurationMs: 10 * MIN },
   defaultVolume: 0.4,
@@ -97,6 +99,15 @@ test('buildSave: a null biome is allowed', () => {
   const state = goodState();
   state.biome = null;
   assert.equal(buildSave(state, 1, NOW).data.biome, null);
+});
+
+test('stacked timed buff: saving and loading preserves its absolute expiry', () => {
+  const state = goodState();
+  state.buffs = [{ id: 'luck', expiresAt: NOW + 30 * MIN }];
+  const r = parse(JSON.stringify(buildSave(state, 7, NOW)));
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.state.buffs, state.buffs);
+  assert.deepEqual(r.warnings, []);
 });
 
 // ---------- corrupt and newer ----------
@@ -273,13 +284,26 @@ test('buffs: expired and spent buffs vanish silently', () => {
   assert.equal(r.needsBackup, false);
 });
 
-test('buffs: a timer longer than one drink, or too many charges, is shortened', () => {
+test('buffs: timers are kept up to the configured cap and longer ones are shortened', () => {
   const r = parseEdited((data) => {
-    data.buffs = [{ id: 'luck', expiresAt: NOW + HOUR }, { id: 'once', rollsLeft: 99 }];
+    data.buffs = [
+      { id: 'luck', expiresAt: NOW + HOUR },
+      { id: 'once', rollsLeft: 99 },
+    ];
   });
-  assert.deepEqual(r.state.buffs, [{ id: 'luck', expiresAt: NOW + 10 * MIN }, { id: 'once', rollsLeft: 3 }]);
+  assert.deepEqual(r.state.buffs, [{ id: 'luck', expiresAt: NOW + MAX_TIMED_POTION_DURATION_MS }, { id: 'once', rollsLeft: 3 }]);
   assert.equal(r.warnings.length, 1);
   assert.equal(r.needsBackup, true);
+});
+
+test('buffs: a higher configured cap allows longer active timers without changing save format', () => {
+  const maxDuration = 2 * HOUR;
+  const text = saveText((data) => {
+    data.buffs = [{ id: 'luck', expiresAt: NOW + 90 * MIN }];
+  });
+  const r = parseSave(text, { ...catalog, maxTimedPotionDurationMs: maxDuration }, NOW);
+  assert.deepEqual(r.state.buffs, [{ id: 'luck', expiresAt: NOW + 90 * MIN }]);
+  assert.deepEqual(r.warnings, []);
 });
 
 test('buffs: wrong type, unknown, bad count, duplicate and junk entries are removed', () => {

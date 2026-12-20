@@ -1,6 +1,8 @@
 // Potion definitions. Adding a potion is a data-only edit.
 // Timed potions have `durationMs`; single-use potions have `charges` (one roll each).
 // effect: 'luck' or 'rollSpeed'. Single-use potions can only be 'luck'.
+export const MAX_TIMED_POTION_DURATION_MS = 60 * 60 * 1000;
+
 export const POTIONS = [
   { id: 'lucky-draught', name: 'Lucky Draught', description: 'Luck x2 for 5 minutes.',
     effect: 'luck', multiplier: 2, durationMs: 5 * 60 * 1000 },

@@ -5,6 +5,7 @@
 //   timed:      { id, expiresAt }   (absolute time in ms)
 //   single-use: { id, rollsLeft }
 // `potionOf(id)` looks up a potion definition (comes from data).
+import { MAX_TIMED_POTION_DURATION_MS } from '../data/potions.js';
 
 const isSingleUse = (b) => b.rollsLeft !== undefined;
 
@@ -13,13 +14,16 @@ export function pruneExpired(buffs, now) {
   return buffs.filter((b) => (isSingleUse(b) ? b.rollsLeft > 0 : b.expiresAt > now));
 }
 
-// Timed: drinking again refreshes the timer (no second copy).
+// Timed: drinking again adds duration to the remaining timer (no second copy).
 // Single-use: refused while one is already active (drinking would waste it).
-export function addBuff(buffs, potion, now) {
+export function addBuff(buffs, potion, now, maxTimedDurationMs = MAX_TIMED_POTION_DURATION_MS) {
   const live = pruneExpired(buffs, now);
   if (potion.durationMs !== undefined) {
+    const active = live.find((b) => b.id === potion.id);
     const others = live.filter((b) => b.id !== potion.id);
-    return { ok: true, buffs: [...others, { id: potion.id, expiresAt: now + potion.durationMs }] };
+    const remaining = active ? active.expiresAt - now : 0;
+    const expiresAt = Math.min(now + remaining + potion.durationMs, now + maxTimedDurationMs);
+    return { ok: true, buffs: [...others, { id: potion.id, expiresAt }] };
   }
   if (live.some((b) => b.id === potion.id)) {
     return { ok: false, reason: 'already-active', buffs: live };
@@ -28,10 +32,10 @@ export function addBuff(buffs, potion, now) {
 }
 
 // Drinks one potion from stock. Nothing changes unless everything succeeds.
-export function drinkPotion(stock, buffs, potion, now) {
+export function drinkPotion(stock, buffs, potion, now, maxTimedDurationMs = MAX_TIMED_POTION_DURATION_MS) {
   const fail = (reason) => ({ ok: false, reason, stock, buffs });
   if ((stock[potion.id] ?? 0) < 1) return fail('no-potion');
-  const added = addBuff(buffs, potion, now);
+  const added = addBuff(buffs, potion, now, maxTimedDurationMs);
   if (!added.ok) return fail(added.reason);
   const nextStock = { ...stock };
   nextStock[potion.id] -= 1;

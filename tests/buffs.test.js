@@ -6,6 +6,7 @@ import { getTotalLuck } from '../src/logic/luck.js';
 import { craftPotion } from '../src/logic/crafting.js';
 import { validateContent } from '../src/logic/validate.js';
 import { AURAS } from '../src/data/auras.js';
+import { MAX_TIMED_POTION_DURATION_MS } from '../src/data/potions.js';
 import { TIERS } from '../src/data/tiers.js';
 
 const LUCK_TIMED = { id: 't-luck', name: 'T', effect: 'luck', multiplier: 2, durationMs: 1000 };
@@ -30,11 +31,43 @@ test('addBuff: timed potion is added with an absolute expiry', () => {
   assert.deepEqual(r.buffs, [{ id: 't-luck', expiresAt: 1100 }]);
 });
 
-test('addBuff: drinking a timed potion again refreshes it, no second copy', () => {
+test('addBuff: drinking a timed potion adds to its remaining timer, no second copy', () => {
   const before = [{ id: 't-luck', expiresAt: 500 }];
   const r = addBuff(before, LUCK_TIMED, 400);
-  assert.deepEqual(r.buffs, [{ id: 't-luck', expiresAt: 1400 }]);
+  assert.deepEqual(r.buffs, [{ id: 't-luck', expiresAt: 1500 }]);
   assert.deepEqual(before, [{ id: 't-luck', expiresAt: 500 }]); // input untouched
+});
+
+test('addBuff: expired timed potion starts a fresh duration', () => {
+  const r = addBuff([{ id: 't-luck', expiresAt: 100 }], LUCK_TIMED, 100);
+  assert.deepEqual(r.buffs, [{ id: 't-luck', expiresAt: 1100 }]);
+});
+
+test('addBuff: each timed potion stacks independently and keeps one active entry', () => {
+  const existing = [
+    { id: 't-luck', expiresAt: 600 },
+    { id: 't-speed', expiresAt: 700 },
+  ];
+  const r = addBuff(existing, LUCK_TIMED, 100);
+  assert.deepEqual(r.buffs, [
+    { id: 't-speed', expiresAt: 700 },
+    { id: 't-luck', expiresAt: 1600 },
+  ]);
+});
+
+test('addBuff: timed potion duration is capped at the configured maximum', () => {
+  const nearlyFull = [{ id: 't-luck', expiresAt: MAX_TIMED_POTION_DURATION_MS - 500 }];
+  const capped = addBuff(nearlyFull, LUCK_TIMED, 0);
+  assert.deepEqual(capped.buffs, [{ id: 't-luck', expiresAt: MAX_TIMED_POTION_DURATION_MS }]);
+  const alreadyFull = addBuff(capped.buffs, LUCK_TIMED, 0);
+  assert.deepEqual(alreadyFull.buffs, capped.buffs);
+});
+
+test('addBuff: increasing the configured maximum needs no stacking algorithm change', () => {
+  const maxDuration = 90 * 60 * 1000;
+  const existing = [{ id: 't-luck', expiresAt: maxDuration - 500 }];
+  const r = addBuff(existing, LUCK_TIMED, 0, maxDuration);
+  assert.deepEqual(r.buffs, [{ id: 't-luck', expiresAt: maxDuration }]);
 });
 
 test('addBuff: single-use potion is refused while one is active', () => {

@@ -11,6 +11,7 @@
 // Rule for warnings: removing or fixing a value that WAS in the save is a warning, and any
 // warning means the caller should back up the raw save first. A missing section is not a
 // warning (it silently gets defaults), and neither is an expired timer (that is normal).
+import { MAX_TIMED_POTION_DURATION_MS } from '../data/potions.js';
 
 export const SAVE_VERSION = 1;
 
@@ -178,7 +179,7 @@ function parseBuffs(data, catalog, now, rep) {
       if (!isNumber(b.expiresAt)) { removed++; continue; }
       if (b.expiresAt <= now) continue; // expired while away: normal, not a repair
       seen.add(b.id);
-      const latest = now + potion.durationMs; // can't last longer than one drink (clock changes, edits)
+      const latest = now + (catalog.maxTimedPotionDurationMs ?? MAX_TIMED_POTION_DURATION_MS);
       if (b.expiresAt > latest) capped++;
       out.push({ id: b.id, expiresAt: Math.min(b.expiresAt, latest) });
     } else { // single-use: needs rollsLeft

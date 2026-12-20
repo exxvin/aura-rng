@@ -3,7 +3,7 @@ import { TIERS } from './data/tiers.js';
 import { INVENTORY_CAPACITY, AUTO_ROLL } from './data/config.js';
 import { SLOTS, EQUIPMENT } from './data/equipment.js';
 import { RECIPES } from './data/recipes.js';
-import { POTIONS, POTION_RECIPES } from './data/potions.js';
+import { MAX_TIMED_POTION_DURATION_MS, POTIONS, POTION_RECIPES } from './data/potions.js';
 import { BIOMES, BIOME_ROTATION } from './data/biomes.js';
 import { DEFAULT_VOLUME } from './data/sounds.js';
 import { validateContent } from './logic/validate.js';
@@ -786,6 +786,7 @@ const catalog = {
   slotIds: SLOTS.map((s) => s.id),
   gearSlotOf: (id) => gearById.get(id)?.slot, // not slotOf: that one throws on an unknown id
   potionOf,
+  maxTimedPotionDurationMs: MAX_TIMED_POTION_DURATION_MS,
   biomeIds: new Set(BIOMES.map((b) => b.id)),
   rotation: BIOME_ROTATION,
   defaultVolume: DEFAULT_VOLUME,

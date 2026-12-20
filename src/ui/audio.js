@@ -1,4 +1,4 @@
-// Sound only (Milestones 7c). No game logic, no state that belongs in a save file.
+// Sound only (Milestones 7c). No game logic, the only saved state is Sound on and volume (main.js reads them with getSoundEnabled and getVolume).
 // The top half is pure and DOM-free, so it is unit tested. The bottom half owns the
 // AudioContext. Entry points: initAudio() once at startup, playSoundFor(tierId, mode, session)
 // after a roll, startAutoSound() / stopAutoSound() when Auto-Roll starts and stops.
@@ -70,7 +70,7 @@ export function countAutoRoll(s, session, every = AUTO_TICK_EVERY) {
 // ---------- Web Audio part (needs a browser) ----------
 const SILENT = { end: 0, priority: 0, bus: null, kind: '' };
 
-let enabled = false;           // Sound starts OFF; the player turns it on in Settings (not saved until M8)
+let enabled = false;           // Sound starts OFF; the player turns it on in Settings (saved by Milestone 8)
 let volume = DEFAULT_VOLUME;
 let ctx = null;                // created lazily: browsers only allow audio after a click or key press
 let master = null;             // one master volume for everything
@@ -191,6 +191,20 @@ export function setSoundEnabled(on) {
 export function setVolume(v) {
   volume = clampVolume(v);
   if (master) master.gain.setTargetAtTime(volume, ctx.currentTime, 0.015);
+}
+
+// Saving support (Milestone 8): main.js reads the two settings and puts them back at startup.
+export const getSoundEnabled = () => enabled;
+export const getVolume = () => volume;
+
+// Restores saved settings quietly: no tick, and no AudioContext yet (that waits for a click).
+export function restoreSound({ enabled: on, volume: v }) {
+  enabled = Boolean(on);
+  volume = clampVolume(v);
+  const box = document.getElementById('set-sound');
+  if (box) box.checked = enabled;
+  const slider = document.getElementById('set-volume');
+  if (slider) slider.value = String(Math.round(volume * 100));
 }
 
 // Wires the Settings controls. Sound starts OFF.

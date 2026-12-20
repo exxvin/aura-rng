@@ -1,4 +1,4 @@
-// Visual effects only. No game logic, no state that belongs in a save file.
+// Visual effects only. No game logic, the only saved state is the Effects toggle (main.js reads it with getEffectsEnabled).
 // Entry points: initEffects() once at startup, playReveal(aura, mode) after a roll,
 // setWeather(biomeId) whenever the biome is drawn.
 // playReveal also triggers the Milestone 7c sound (ui/audio.js), so main.js has no sound code.
@@ -19,7 +19,7 @@ export function chooseReveal(tierId, mode, activePriority = 0, reveals = REVEALS
   return reveal;
 }
 
-let enabled = true;        // the Settings toggle (not saved until M8)
+let enabled = true;        // the Settings toggle (saved by Milestone 8)
 let activePriority = 0;    // 0 = no cinematic playing
 let cinematicTimer = null;
 let cardTimer = null;      // at most ONE card effect is live; a new one cancels the old
@@ -66,6 +66,17 @@ export function setEffectsEnabled(on) {
   enabled = Boolean(on);
   if (!enabled) { clearCinematic(); clearCard(); }
   applyWeather(); // off clears the particles, on brings the current weather back
+}
+
+// Saving support (Milestone 8). This is the player's own choice, not the reduced-motion override.
+export const getEffectsEnabled = () => enabled;
+
+// Puts the saved choice back at startup. Weather starts later, from the first setWeather call.
+export function restoreEffectsEnabled(on) {
+  enabled = Boolean(on);
+  const box = document.getElementById('set-effects');
+  if (box) box.checked = enabled && !prefersReducedMotion();
+  if (weatherId !== null) applyWeather();
 }
 
 // Wires the Settings checkbox and cancels a cinematic when the tab is hidden.

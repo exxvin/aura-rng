@@ -4,7 +4,8 @@ import { INVENTORY_CAPACITY, AUTO_ROLL } from './data/config.js';
 import { SLOTS, EQUIPMENT } from './data/equipment.js';
 import { RECIPES } from './data/recipes.js';
 import { POTIONS, POTION_RECIPES } from './data/potions.js';
-import { BIOMES } from './data/biomes.js';
+import { BIOMES, BIOME_ROTATION } from './data/biomes.js';
+import { DEFAULT_VOLUME } from './data/sounds.js';
 import { validateContent } from './logic/validate.js';
 import { createPlayer, performBuffedRoll } from './logic/roll.js';
 import { getTotalLuck } from './logic/luck.js';
@@ -20,8 +21,11 @@ import { drinkPotion, applyBuffsToPlayer, pruneExpired } from './logic/buffs.js'
 import { initialBiome, syncBiome, biomeOf, poolForBiome, applyBiomeEffects } from './logic/biomes.js';
 import { normalizeSettings, canRollNow, decideAutoAction, getRollInterval } from './logic/autoRoll.js';
 import { initModals, openModal } from './ui/modals.js';
-import { initEffects, playReveal, setWeather } from './ui/effects.js';
-import { recordAutoRollSuccess, startAutoSound, stopAutoSound } from './ui/audio.js';
+import { initEffects, playReveal, setWeather, getEffectsEnabled, restoreEffectsEnabled } from './ui/effects.js';
+import {
+  recordAutoRollSuccess, startAutoSound, stopAutoSound, getSoundEnabled, getVolume, restoreSound,
+} from './ui/audio.js';
+import { createSaver, getBrowserStorage } from './save.js';
 
 // UI tuning (presentation only, no game rules).
 const HISTORY_SIZE = 6;  // how many recent rolls the strip shows
@@ -155,6 +159,7 @@ function apply(result) {
   if (result.gear) gear = result.gear;
   if (result.stock) potionStock = result.stock;
   if (result.buffs) buffs = result.buffs;
+  markDirty();
   showMessage('');
   autoRoll.message = ''; // any successful action means you dealt with the stop reason
   renderAll();
@@ -575,6 +580,7 @@ function renderSettings() {
 function changeSetting(patch) {
   settings = normalizeSettings({ ...settings, ...patch }, TIERS);
   renderSettings();
+  markDirty();
 }
 
 // Every panel and modal is redrawn, even closed ones, so opening a modal
@@ -619,6 +625,7 @@ function rollOnce() {
   syncWorld(now);         // a biome that just ended is replaced BEFORE this roll
   const pool = poolForBiome(AURAS, biomeOf(biome).id); // exclusive Auras only in their biome
   const roll = performBuffedRoll(player, buffs, pool, now, potionOf);
+  markDirty(); // rollCount changed, even if the Aura is then refused
   lastRoll = roll;
   recordRoll(roll);
   const received = receiveAura(inv, auraKey(roll.aura));
@@ -674,6 +681,103 @@ function toggleAutoRoll() {
   autoRoll.timer = setTimeout(autoTick, 0); // first roll right away
 }
 
+// ---------- Save and load (Milestone 8) ----------
+// What is saved lives in src/logic/saveData.js (pure) and src/save.js (localStorage). This part only
+// connects them to the game: what to save, what to put back, and when to say "something changed".
+
+// What the loader may keep. Unknown ids are dropped, so a renamed Aura, potion or biome id loses that item.
+const catalog = {
+  auraKeys: new Set(auraByKey.keys()),
+  slotIds: SLOTS.map((s) => s.id),
+  gearSlotOf: (id) => gearById.get(id)?.slot, // not slotOf: that one throws on an unknown id
+  potionOf,
+  biomeIds: new Set(BIOMES.map((b) => b.id)),
+  rotation: BIOME_ROTATION,
+  defaultVolume: DEFAULT_VOLUME,
+  normalizeSettings: (raw) => normalizeSettings(raw, TIERS),
+};
+
+let saver = null;
+// Call after any change the player made. Cheap: it only starts a timer (see save.js).
+// NOT called from tickWorld: expiring potions and biome changes are recalculated at load time,
+// and an idle tab must never write over the tab you are playing in.
+const markDirty = () => saver?.schedule();
+
+// Everything worth saving, read at the moment of writing. Not saved: whether Auto-Roll is running,
+// the roll history, the last roll card, messages, and anything calculated (luck, speed, capacity).
+function snapshot() {
+  return {
+    rollCount: player.rollCount,
+    inv, gear, potionStock, buffs, biome,
+    autoRoll: settings,
+    sound: { enabled: getSoundEnabled(), volume: getVolume() },
+    effects: { enabled: getEffectsEnabled() },
+  };
+}
+
+const SAVE_NOTICES = {
+  corrupt: 'Your save could not be read, so a new game was started. The damaged save was kept as a backup in this browser.',
+  repaired: 'Your save was loaded, but some values were invalid and had to be fixed or removed. The original was kept as a backup.',
+  'backup-failed': 'Your save has a problem and could not be backed up, so saving is turned off this session. Nothing was changed.',
+  'newer-version': 'This save comes from a newer version of the game. It was not loaded, and saving is turned off so it is not overwritten.',
+  unavailable: 'This browser is blocking saving, so your progress will not be kept.',
+  'other-tab': 'Another tab saved newer progress. Reload this page to continue. Saving is turned off in this tab.',
+  'write-failed': 'Saving failed (browser storage may be full). It will try again after your next action.',
+  'reset-failed': 'Could not reset the save.',
+};
+
+// A code with no text (like 'write-ok') hides the notice.
+function showSaveNotice(code) {
+  const node = $('save-notice');
+  const text = SAVE_NOTICES[code];
+  node.textContent = text ?? '';
+  node.hidden = !text;
+}
+
+// Runs before the first render, so nothing is ever drawn from the defaults and then replaced.
+function loadSavedGame() {
+  saver = createSaver({ storage: getBrowserStorage(), build: snapshot, catalog, notify: showSaveNotice });
+  const { state } = saver.load(); // null = no save, or one that was refused: start fresh
+  settings = normalizeSettings(state?.autoRoll, TIERS);
+  if (!state) return;
+  player.rollCount = state.rollCount;
+  inv = { ...createInventory(INVENTORY_CAPACITY), ...state.inv }; // capacity comes from config, not the save
+  gear = state.gear;
+  potionStock = state.potionStock;
+  buffs = state.buffs;           // expired ones were already dropped by the loader
+  if (state.biome) biome = state.biome; // if it ended while away, syncWorld in renderAll replaces it
+  restoreSound(state.sound);
+  restoreEffectsEnabled(state.effects.enabled);
+}
+
+// Two clicks to reset: the first asks, the second (within 4 seconds) does it.
+let resetTimer = null;
+function disarmReset() {
+  clearTimeout(resetTimer);
+  resetTimer = null;
+  $('reset-btn').textContent = 'Reset all progress';
+}
+function onResetClick() {
+  if (resetTimer === null) {
+    $('reset-btn').textContent = 'Click again to confirm';
+    resetTimer = setTimeout(disarmReset, 4000);
+    return;
+  }
+  disarmReset();
+  if (saver.reset()) location.reload(); // reset() also stops any later write, so the exit flush can't undo it
+  else showSaveNotice('reset-failed');
+}
+
+function wireSaving() {
+  $('set-sound').addEventListener('change', markDirty);
+  $('set-volume').addEventListener('input', markDirty);
+  $('set-effects').addEventListener('change', markDirty);
+  // Closing, refreshing or switching away: write now if anything is waiting. A tab with no changes writes nothing.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saver.flush(); });
+  window.addEventListener('pagehide', () => saver.flush());
+  $('reset-btn').addEventListener('click', onResetClick);
+}
+
 // Navigation works even if the content data is broken.
 initModals();
 initEffects();
@@ -690,7 +794,7 @@ if (errors.length) {
   $('roll-btn').disabled = true;
   $('auto-btn').disabled = true;
 } else {
-  settings = normalizeSettings({}, TIERS);
+  loadSavedGame();
   renderSettings();
   renderAll();
 
@@ -707,4 +811,5 @@ if (errors.length) {
   $('set-trash').addEventListener('change', (e) => changeSetting({ trashUpToTier: e.target.value }));
 
   setInterval(tickWorld, 1000); // countdowns, expiry and biome changes; independent of the Auto-Roll chain
+  wireSaving();
 }

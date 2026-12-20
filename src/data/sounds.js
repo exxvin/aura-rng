@@ -23,7 +23,7 @@ export const TICK = { priority: 0, wave: 'triangle', notes: [[1000, 0]], len: 50
 
 // The quiet tick after each successfully processed Auto-Roll roll.
 // Quieter and lower than the manual tick, and priority 0, so it never cuts off a reveal.
-export const AUTO_TICK = { priority: 0, wave: 'triangle', notes: [[700, 0]], len: 40, gain: 0.1 };
+export const AUTO_TICK = { priority: 0, wave: 'triangle', notes: [[700, 0]], len: 40, gain: 0.08 };
 export const AUTO_TICK_EVERY = 1;
 
 // The reveal sound starts this long after the tick, so the two never overlap.

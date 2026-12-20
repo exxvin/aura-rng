@@ -15,7 +15,7 @@
 | M7a | Visual Polish and Aura Reveals | Complete |
 | M7b | Particle Effects and Biome Weather | Complete |
 | M7c | Sound Effects | Complete |
-| M8 | Save System and Persistence | Next |
+| M8 | Save System and Persistence | Complete |
 
 ---
 
@@ -209,103 +209,80 @@ The success recording was moved after successful storage/trash processing.
 
 M7c was manually tested by the user and confirmed working.
 
+### M7 files (M7a to M7c)
+
+Added: src/ui/effects.js, src/ui/particles.js, src/ui/audio.js, src/data/effects.js,
+src/data/sounds.js, and the tests for effects, particles and audio.
+Modified: src/main.js, index.html (#fx-weather and #fx-burst canvases, #reveal-fx overlay,
+Display and Sound settings), style.css (M7a and M7b blocks).
+
+### M7 known limitations
+
+- DOM, canvas and Web Audio code is checked by eye and ear in one browser only. Only the pure logic has unit tests.
+- Browsers throttle timers in hidden tabs, so Auto-Roll runs slower there.
+- playReveal takes a separate visual mode and sound mode during Auto-Roll. This works but is a bit awkward.
+- Adding a tier needs one row each in REVEALS and SOUNDS, plus a `burst` for Rare and above.
+
 ---
 
 # M8 — Save System and Persistence
 
-**Status: Not started — Design pending approval**
+**Status: Complete.** Delivered in three steps. Manual browser checks 1 to 13 passed. `npm test`: 220 passing.
 
-## Goal
+Progress now saves to browser localStorage and loads at startup.
 
-Persist game progress using browser localStorage.
+### Files
 
-Players should be able to close and reopen the game without losing progress.
+Added: src/logic/saveData.js, src/save.js, tests/saveData.test.js (26 tests), tests/save.test.js (24 tests).
+Modified: src/main.js, src/ui/audio.js, src/ui/effects.js, index.html, style.css.
 
-### Potential Save Data
+### How it is built
 
-Claude must inspect the actual implementation and determine the correct state fields.
+- `saveData.js` (pure, no DOM or storage): `buildSave`, `parseSave(raw, catalog, now)`, `MIGRATIONS`. Validates and repairs every section. The catalog (known ids and rules) is passed in from main.js.
+- `save.js`: `createSaver({ storage, build, catalog, ... })` gives `load`, `schedule`, `flush`, `reset`, `isLocked`. Storage, clock and timer are parameters, so tests use fakes.
+- `main.js`: the catalog, `snapshot()`, `markDirty()` hooks, notices, and the two-click reset.
 
-Potential data includes:
-- Inventory.
-- Discovered Auras.
-- Equipped Aura.
-- Equipped gear.
-- Player statistics.
-- Roll count.
-- Potion stock.
-- Active buffs and expiration timestamps.
-- Current biome and expiration timestamp.
-- Auto-Roll settings.
-- Sound settings.
-- Volume setting.
-- Effects setting.
+### What is saved
 
-### Proposed Architecture
+rollCount, inventory (items, equipped, pending, discovered), gear, potion stock, active buffs, biome,
+Auto-Roll settings, Sound on and volume, Effects on.
+Format: `{ version: 1, revision, savedAt, data }` under the key `aura-rng-save`.
 
-Potential new files:
+Not saved: whether Auto-Roll is running, the roll history, the last roll card, messages,
+calculated stats (luck, speed), inventory capacity (comes from config).
 
-```text
-src/
-├── save.js
-└── logic/
-    └── saveData.js
-```
+### Rules
 
-`saveData.js`:
-- Build serializable save data.
-- Parse and validate saved data.
-- Handle version migrations.
-- Provide testable pure functions.
+- Timers are absolute timestamps and keep counting while the tab is hidden or closed. Expired buffs are dropped at load. An ended biome is replaced by `syncBiome`.
+- Saving is a 1 second throttle (`SAVE_DELAY_MS` in save.js) with a dirty flag. The write reads the latest state. An idle tab never writes. Also flushed when the tab is hidden and on pagehide.
+- Potion expiry and biome rotation do not mark the save dirty (they are recalculated at load).
+- Every write checks the stored revision. If another tab wrote or reset, or a newer game wrote, this tab stops saving and shows a notice.
+- A corrupt or repaired save is backed up first (`aura-rng-save-corrupt`, the one before it in `-prev`). If the backup fails, saving is off for the session.
+- A save from a newer game version is never loaded or overwritten.
+- Reset is a two-click button. It removes the save, keeps the backups, blocks later writes and reloads.
 
-`save.js`:
-- Interact with localStorage.
-- Load saved progress.
-- Save current progress.
-- Schedule debounced saves.
-- Handle reset and storage errors.
+### Changing saved data later
 
-`main.js`:
-- Load state during initialization.
-- Schedule saves after important state changes.
+- Adding a field: add it to `buildSave` and `parseSave` with a default. No version bump needed.
+- Changing a field's meaning or removing one: raise `SAVE_VERSION` and add `MIGRATIONS[n]`.
+- Never rename an Aura, potion, biome or gear id in the data files. Old saves drop unknown ids (a backup is kept). Add a new id instead.
 
-These are proposals, not approved implementation decisions.
+### Known limitations
 
-### Planned Tests
-
-- Save/load round trip.
-- Missing optional fields.
-- Invalid field types.
-- Unknown Aura IDs.
-- Corrupted JSON.
-- Expired buffs and biome timers.
-- Save version migration.
-- Future-version save protection.
-- Debounced saving.
-- Multiple-tab behavior.
-- Browser refresh and reopening.
-
-### Decisions Pending
-
-1. Whether buffs and biome durations continue counting while the game is closed.
-2. Whether corrupted saves should be backed up before starting fresh.
-3. Whether saves from newer game versions should be protected from being overwritten.
-
-No M8 code should be written until the user approves the design.
+- The main.js wiring has no automated test. It is covered by the manual checklist.
+- The Recent rolls strip is empty after a refresh (UI only, never saved).
+- No export or import file, no live cross-tab warning (the older tab finds out when it next saves), no tamper protection.
+- Reset also deletes a newer-version save if confirmed twice.
+- Notices stay until reload, except after a failed write recovers.
+- A save repaired at load is rewritten with the next change, not immediately.
 
 ---
 
 # Current Next Action
 
-**Complete M7 documentation and inspect the actual codebase before finalizing M8 architecture.**
+All planned milestones (M1 to M8) are complete. Anything further is optional and needs a design discussion first.
 
-Claude must verify:
-- Actual filenames and module responsibilities.
-- Actual player state structure.
-- Existing settings state.
-- Active buff and biome timestamp formats.
-- All important state mutation points.
-
-Do not assume this document perfectly matches the current code.
+Before each commit: run `npm test` and `git diff src/data` (leftover test edits in data files break tests).
 
 ---
 

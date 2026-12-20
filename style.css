@@ -650,3 +650,6 @@ dialog.modal[open] .modal-card { animation: modal-in 180ms var(--ease); }
 #fx-weather { z-index: 0; }
 #fx-burst { z-index: 55; }
 .panel > :not(.sr-only) { position: relative; z-index: 1; }
+
+/* Milestone 8: save notice */
+#save-notice { margin: 0 0 8px; padding: 8px 12px; border: 1px solid currentColor; border-radius: 8px; font-size: 0.9rem; }

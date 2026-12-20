@@ -25,7 +25,7 @@ The project is primarily a learning experience. Code should remain modular, read
 - CSS
 - Vanilla JavaScript
 - JavaScript ES Modules
-- Browser localStorage (planned for M8)
+- Browser localStorage (save system, M8)
 - Python HTTP server for local development
 - Node.js built-in test runner
 
@@ -50,7 +50,7 @@ Separate responsibilities:
 - `logic/`: Game mechanics and calculations.
 - `ui/`: Rendering, interactions, visual effects, and audio.
 - `main.js`: Application initialization and coordination.
-- Save system: Persistent state management (M8).
+- `save.js` and `logic/saveData.js`: persistence (M8).
 
 ### Important Rules
 
@@ -130,6 +130,15 @@ Exclusive Auras are hidden in the collection until discovered.
 - Sound toggle and master volume control.
 - Audio failures must not interrupt gameplay.
 
+### Persistence
+- Progress saves automatically to localStorage: after changes (1 second throttle) and when the tab is hidden or closed.
+- Saved: roll count, inventory and discovered Auras, gear, potion stock, active buffs, biome, Auto-Roll settings, Sound on and volume, Effects on.
+- Not saved: whether Auto-Roll is running, roll history, calculated stats.
+- Timers are absolute timestamps, so potions and biomes keep counting while the game is closed.
+- Corrupt or repaired saves are backed up before being replaced. Saves from a newer game version are never loaded or overwritten.
+- Never rename an Aura, potion, biome or gear id (old saves would lose that item). Add a new id instead.
+- Adding a saved field: update `buildSave` and `parseSave`. Raise `SAVE_VERSION` and add a migration only when changing a field's meaning or removing one.
+
 ---
 
 ## 5. Project Structure
@@ -145,7 +154,7 @@ aura-rng/
 ├── PROGRESS.md
 ├── src/
 │   ├── main.js
-│   ├── save.js                  # Planned M8
+│   ├── save.js                  # localStorage layer (M8)
 │   ├── data/
 │   │   ├── auras.js
 │   │   ├── tiers.js
@@ -164,7 +173,7 @@ aura-rng/
 │   │   ├── biomes.js
 │   │   ├── autoRoll.js
 │   │   ├── playerStats.js
-│   │   └── saveData.js           # Planned M8
+│   │   └── saveData.js           # pure save format and validation (M8)
 │   └── ui/
 │       ├── effects.js
 │       ├── particles.js
@@ -203,17 +212,9 @@ Never assume changes were applied or tests passed without confirmation.
 
 ## 7. Current Development Stage
 
-M1 through M7 are completed.
+M1 through M8 are completed. All planned milestones are done.
 
-The next planned milestone is:
-
-**M8 — Save System and Persistence**
-
-Goal: Allow players to close and reopen Aura RNG without losing progress.
-
-M8 should use browser localStorage and preserve the existing architecture.
-
-No M8 implementation has been approved yet.
+Any further work is optional. Design it first and wait for approval, as before.
 
 ---
 

@@ -15,7 +15,7 @@
     <aside class="sidebar panel">
       <div class="brand">
         <h1>Aura RNG</h1>
-        <p class="muted">Milestone 7</p>
+        <p class="muted">Milestone 8</p>
       </div>
       <nav class="nav" aria-label="Main">
         <div class="nav-main">
@@ -43,6 +43,7 @@
     <main class="stage panel" id="roll-area" aria-labelledby="roll-h">
       <h2 id="roll-h" class="sr-only">Roll</h2>
       <p id="data-error" role="alert" hidden></p>
+      <p id="save-notice" role="status" hidden></p>
       <section id="biome-banner" class="biome-banner" aria-label="Current biome"></section>
 
       <div class="roll-stage">
@@ -127,7 +128,7 @@
         <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
       </header>
       <div class="modal-body">
-        <p class="muted">Timed potions refresh if you drink them again. A single-use potion can't be drunk while one is active. Potions reset on refresh until Milestone 8.</p>
+        <p class="muted">Timed potions refresh if you drink them again. A single-use potion can't be drunk while one is active.</p>
         <ul id="potion-stock" class="stack tiles"></ul>
       </div>
       <p class="message" role="status"></p>
@@ -158,13 +159,16 @@
         <label class="setting"><span>Turn Auto-Roll OFF at this tier or higher</span><select id="set-pause"></select></label>
         <label class="setting"><span>Auto-Trash low tiers (off by default)</span><input type="checkbox" id="set-autotrash"></label>
         <label class="setting"><span>Trash up to this tier</span><select id="set-trash"></select></label>
-        <p class="muted">Auto-Roll never equips. The trash tier always stays below the stop tier. Changes apply on the next roll. Settings reset on refresh until Milestone 8.</p>
+        <p class="muted">Auto-Roll never equips. The trash tier always stays below the stop tier. Changes apply on the next roll.</p>
         <h3 class="subhead">Display</h3>
         <label class="setting"><span>Visual effects</span><input type="checkbox" id="set-effects" checked></label>
         <p id="effects-note" class="muted" hidden>Your system asks for reduced motion, so effects stay off.</p>
         <h3 class="subhead">Sound</h3>
         <label class="setting"><span>Sound effects</span><input type="checkbox" id="set-sound"></label>
         <label class="setting"><span>Volume</span><input type="range" id="set-volume" min="0" max="100" step="5" value="40"></label>
+        <h3 class="subhead">Save</h3>
+        <p class="muted">Progress saves automatically in this browser.</p>
+        <button type="button" id="reset-btn" class="btn-danger">Reset all progress</button>
       </div>
     </div>
   </dialog>
